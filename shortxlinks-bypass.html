@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Link Resolver</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a090e;
+      --panel: #15131d;
+      --line: #34303f;
+      --text: #f7f2eb;
+      --muted: #b1a9bf;
+      --accent: #ff9a5c;
+      --accent-soft: #ffc092;
+      --danger: #ff9ca8;
+      --success: #99e1b0;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      background:
+        radial-gradient(800px 440px at 85% -10%, rgba(255, 102, 143, 0.15), transparent 68%),
+        radial-gradient(700px 420px at -5% 0%, rgba(255, 154, 92, 0.11), transparent 68%),
+        var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    main {
+      width: min(100% - 32px, 760px);
+      margin: 0 auto;
+      padding: 46px 0 60px;
+    }
+
+    .eyebrow {
+      margin: 0 0 11px;
+      color: var(--accent-soft);
+      font-size: 0.7rem;
+      font-weight: 750;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(2.2rem, 7vw, 3.6rem);
+      font-weight: 500;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+
+    .lede {
+      max-width: 630px;
+      margin: 15px 0 26px;
+      color: var(--muted);
+    }
+
+    .card {
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      background: linear-gradient(180deg, rgba(27, 24, 38, 0.95), rgba(17, 15, 23, 0.96));
+      box-shadow: 0 18px 55px rgba(0, 0, 0, 0.22);
+    }
+
+    label {
+      display: block;
+      margin-bottom: 7px;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+
+    .row {
+      display: flex;
+      gap: 9px;
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      padding: 0 13px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      outline: none;
+      background: #0e0c14;
+      color: var(--text);
+      font: inherit;
+      font-size: 0.9rem;
+    }
+
+    input::placeholder {
+      color: #81788f;
+    }
+
+    input:focus-visible {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(255, 154, 92, 0.19);
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 44px;
+      padding: 0 17px;
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      background: var(--accent);
+      color: #17100a;
+      font: inherit;
+      font-size: 0.87rem;
+      font-weight: 750;
+      line-height: 1.2;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+    }
+
+    .button:hover:not(:disabled),
+    .button:focus-visible {
+      background: var(--accent-soft);
+      outline: none;
+    }
+
+    .button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .button:disabled {
+      cursor: wait;
+      opacity: 0.65;
+    }
+
+    .button.secondary {
+      height: 36px;
+      border-color: var(--line);
+      background: #201c2b;
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 650;
+    }
+
+    .button.secondary:hover:not(:disabled),
+    .button.secondary:focus-visible {
+      border-color: var(--accent);
+      background: rgba(255, 154, 92, 0.12);
+    }
+
+    .status {
+      min-height: 1.5em;
+      margin: 13px 2px 0;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    .status[data-kind="error"] {
+      color: var(--danger);
+    }
+
+    .status[data-kind="success"] {
+      color: var(--success);
+    }
+
+    .result {
+      margin-top: 17px;
+      border-color: rgba(255, 154, 92, 0.45);
+    }
+
+    .result .eyebrow {
+      margin-bottom: 7px;
+      color: var(--accent);
+    }
+
+    .destination {
+      display: block;
+      overflow-wrap: anywhere;
+      color: #ffd1ab;
+      font-size: clamp(1rem, 2.5vw, 1.2rem);
+      font-weight: 650;
+      line-height: 1.4;
+      text-decoration: underline;
+      text-decoration-color: rgba(255, 209, 171, 0.45);
+      text-underline-offset: 3px;
+    }
+
+    .destination:hover,
+    .destination:focus-visible {
+      color: #fff2e3;
+      outline: none;
+    }
+
+    .result-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 9px 14px;
+      margin-top: 15px;
+    }
+
+    .result-meta {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .note {
+      margin: 20px 0 0;
+      color: #8f879c;
+      font-size: 0.79rem;
+    }
+
+    .note code {
+      color: #d5c9dd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.93em;
+    }
+
+    .error-fallback {
+      margin-top: 13px;
+      padding: 11px 13px;
+      border: 1px solid rgba(255, 156, 168, 0.32);
+      border-radius: 10px;
+      background: rgba(255, 156, 168, 0.06);
+      color: #f3d8dc;
+      font-size: 0.83rem;
+    }
+
+    .error-fallback code {
+      color: #ffe7ea;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    @media (max-width: 590px) {
+      main {
+        width: min(100% - 20px, 760px);
+        padding-top: 27px;
+      }
+
+      .row {
+        flex-direction: column;
+      }
+
+      .button {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Local tool · Link resolver</p>
+      <h1>Link Resolver</h1>
+      <p class="lede">Paste a link and press <strong>Resolve</strong> to follow it to its final destination. Plain shorteners resolve instantly; services with a wait page take longer, and ad-gate/unlock interstitials are reported rather than opened.</p>
+    </header>
+
+    <section class="card" aria-label="Short link form">
+      <form id="bypass-form">
+        <label for="short-url">Link URL</label>
+        <div class="row">
+          <input
+            id="short-url"
+            name="url"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            value=""
+            placeholder="https://example.com/abcd"
+            required
+          >
+          <button class="button" id="bypass-button" type="submit">Resolve</button>
+        </div>
+      </form>
+      <p class="status" id="status" role="status" aria-live="polite">Ready.</p>
+      <div class="error-fallback" id="server-help" hidden>
+        Start the local helper first: <code>python3 shortxlinks-bypass-server.py</code>
+      </div>
+    </section>
+
+    <section class="card result" id="result" aria-live="polite" hidden>
+      <p class="eyebrow">Final destination</p>
+      <a class="destination" id="destination-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+      <div class="result-actions">
+        <button class="button secondary" id="copy-button" type="button">Copy link</button>
+        <span class="result-meta" id="result-meta"></span>
+      </div>
+    </section>
+
+    <p class="note" id="note">
+      The page uses a local helper at <code>127.0.0.1:8765</code> that picks a resolver by host — a dedicated flow for supported services, or a generic redirect-follower for everything else — and streams progress as it works.
+    </p>
+  </main>
+
+  <script>
+    const API = location.protocol === "file:"
+      ? "http://127.0.0.1:8765/api/resolve"
+      : "/api/resolve";
+
+    const form = document.getElementById("bypass-form");
+    const urlInput = document.getElementById("short-url");
+    const bypassButton = document.getElementById("bypass-button");
+    const status = document.getElementById("status");
+    const result = document.getElementById("result");
+    const destinationLink = document.getElementById("destination-link");
+    const resultMeta = document.getElementById("result-meta");
+    const copyButton = document.getElementById("copy-button");
+    const serverHelp = document.getElementById("server-help");
+    let lastDestination = "";
+    let copyResetTimer = 0;
+
+    function setStatus(message, kind) {
+      status.textContent = message;
+      if (kind) status.dataset.kind = kind;
+      else status.removeAttribute("data-kind");
+    }
+
+    function setBusy(busy) {
+      bypassButton.disabled = busy;
+      bypassButton.textContent = busy ? "Resolving…" : "Resolve";
+      urlInput.disabled = busy;
+      form.setAttribute("aria-busy", String(busy));
+    }
+
+    function normalizeUrl(raw) {
+      const value = raw.trim();
+      if (!value) throw new Error("Paste a link first.");
+      const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+      let parsed;
+      try {
+        parsed = new URL(withScheme);
+      } catch (error) {
+        throw new Error("That does not look like a valid URL.");
+      }
+      if (!/^https?:$/.test(parsed.protocol) || !parsed.hostname) {
+        throw new Error("Enter an http:// or https:// link.");
+      }
+      return parsed.href;
+    }
+
+    function prettifyProgress(message) {
+      return message
+        .replace(/^\[\d+\/\d+\]\s*/, "")
+        .replace(/^PROGRESS:\s*/, "")
+        .trim() || message;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      result.hidden = true;
+      serverHelp.hidden = true;
+      lastDestination = "";
+
+      let url;
+      try {
+        url = normalizeUrl(urlInput.value);
+      } catch (error) {
+        setStatus(error.message, "error");
+        return;
+      }
+
+      setBusy(true);
+
+      const startTs = Date.now();
+      let detail = "Starting…";
+      const ticker = window.setInterval(() => {
+        const secs = Math.floor((Date.now() - startTs) / 1000);
+        setStatus(`Working… ${secs}s · ${detail}`);
+      }, 400);
+      setStatus(`Working… 0s · ${detail}`);
+
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 165000);
+
+      const handleEvent = (evt, acc) => {
+        if (evt.type === "progress") {
+          if (evt.message) detail = prettifyProgress(evt.message);
+        } else if (evt.type === "done") {
+          acc.result = evt;
+        } else if (evt.type === "error") {
+          acc.error = evt.error || "The resolver failed.";
+        }
+      };
+
+      try {
+        const response = await fetch(API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+          signal: controller.signal
+        });
+
+        if (!response.body) {
+          throw new Error(`The helper returned HTTP ${response.status}.`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        const acc = { result: null, error: null };
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let newlineIndex;
+          while ((newlineIndex = buffer.indexOf("\n")) >= 0) {
+            const chunk = buffer.slice(0, newlineIndex).trim();
+            buffer = buffer.slice(newlineIndex + 1);
+            if (!chunk) continue;
+            try {
+              handleEvent(JSON.parse(chunk), acc);
+            } catch (error) {
+              /* ignore a partial or malformed line */
+            }
+          }
+        }
+        const tail = buffer.trim();
+        if (tail) {
+          try { handleEvent(JSON.parse(tail), acc); } catch (error) {}
+        }
+
+        window.clearInterval(ticker);
+
+        if (acc.error) throw new Error(acc.error);
+        if (!acc.result) throw new Error("The helper did not return a destination.");
+
+        lastDestination = acc.result.destination;
+        destinationLink.href = acc.result.destination;
+        destinationLink.textContent = acc.result.destination;
+        const elapsed = Number.isFinite(acc.result.elapsed) ? `${acc.result.elapsed.toFixed(1)}s` : "";
+        resultMeta.textContent = [elapsed && `Resolved in ${elapsed}`, acc.result.message].filter(Boolean).join(" · ");
+        result.hidden = false;
+        setStatus("Done. The final destination is shown below.", "success");
+        result.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (error) {
+        window.clearInterval(ticker);
+        if (error.name === "AbortError") {
+          setStatus("The resolver timed out. Try again.", "error");
+        } else {
+          setStatus(`Could not resolve the link: ${error.message}`, "error");
+        }
+        if (location.protocol === "file:") serverHelp.hidden = false;
+      } finally {
+        window.clearInterval(ticker);
+        window.clearTimeout(timeout);
+        setBusy(false);
+      }
+    });
+
+    copyButton.addEventListener("click", async () => {
+      if (!lastDestination) return;
+      let copied = false;
+
+      try {
+        await navigator.clipboard.writeText(lastDestination);
+        copied = true;
+      } catch (error) {
+        const textArea = document.createElement("textarea");
+        textArea.value = lastDestination;
+        textArea.setAttribute("readonly", "");
+        textArea.style.position = "fixed";
+        textArea.style.opacity = "0";
+        document.body.appendChild(textArea);
+        textArea.select();
+        try {
+          copied = document.execCommand("copy");
+        } catch (fallbackError) {
+          copied = false;
+        }
+        textArea.remove();
+      }
+
+      window.clearTimeout(copyResetTimer);
+      copyButton.textContent = copied ? "Copied" : "Copy failed";
+      copyResetTimer = window.setTimeout(() => {
+        copyButton.textContent = "Copy link";
+      }, 2000);
+    });
+  </script>
+</body>
+</html>
