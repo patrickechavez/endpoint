@@ -188,6 +188,19 @@
     .subtab.failed[aria-selected="true"] { color: #1a0f07; background: var(--danger); }
     .result-msg { margin: 0 0 12px; color: var(--danger); font-size: 0.88rem; overflow-wrap: anywhere; }
 
+    .dl-row { padding: 14px 0; border-top: 1px dashed var(--line); }
+    .dl-row:first-child { border-top: none; padding-top: 0; }
+    .dl-status { margin: 10px 0 0; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+    .dl-status[data-kind="error"] { color: var(--danger); }
+    .dl-status[data-kind="success"] { color: var(--success); }
+    .dl-section { margin-top: 12px; }
+    .section-toggle {
+      appearance: none; border: none; background: none; padding: 0;
+      color: var(--accent-soft); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .section-body { margin-top: 10px; }
+    .section-body .gallery:empty { display: none; }
+
     .button {
       display: inline-flex;
       align-items: center;
@@ -469,12 +482,13 @@
 
       <!-- Download tab -->
       <form id="download-form" class="panel" role="tabpanel" aria-labelledby="tab-download">
-        <label for="download-url">Direct download links</label>
-        <textarea id="download-url" class="urls" inputmode="url" autocomplete="off"
-                  autocapitalize="off" spellcheck="false"
-                  placeholder="One direct download link per line (MediaFire / Pixeldrain pages work too)"></textarea>
-        <button class="button" type="submit" style="margin-top: 9px;">Fetch all</button>
-        <p class="hint">One link per line, downloaded one at a time; images and videos collect in one gallery below.</p>
+        <label>Direct download links</label>
+        <div id="dl-rows"></div>
+        <p class="hint">
+          Paste a link and press Fetch. Each link gets its own progress bar and a
+          collapsible images/videos section; a new row appears so you can add more.
+          MediaFire and Pixeldrain page links are resolved for you.
+        </p>
       </form>
 
       <!-- Video tab -->
@@ -499,17 +513,6 @@
       </form>
 
       <p class="status" id="status" role="status" aria-live="polite">Ready.</p>
-      <div class="progress" id="progress" hidden>
-        <div class="progress-bar" id="progress-bar"></div>
-      </div>
-
-      <form id="password-form" class="password-box" hidden>
-        <label for="archive-password">Archive password</label>
-        <div class="row">
-          <input id="archive-password" name="password" type="password" autocomplete="off" placeholder="Password">
-          <button class="button" id="unlock-button" type="submit">Unlock</button>
-        </div>
-      </form>
     </section>
 
     <!-- Bypass result -->
@@ -518,7 +521,7 @@
       <div id="bypass-list"></div>
     </section>
 
-    <!-- Download result -->
+    <!-- Video-tab result -->
     <section class="card result" id="result" aria-live="polite" hidden>
       <div class="result-head">
         <div>
@@ -526,10 +529,8 @@
           <h2 id="job-name"></h2>
           <p class="result-meta" id="job-meta"></p>
         </div>
-        <button class="button secondary" id="clear-button" type="button">Delete from server</button>
+        <button class="button secondary" id="clear-button" type="button" hidden></button>
       </div>
-      <div class="subtabs" id="dl-subtabs" role="tablist" aria-label="Downloaded links"></div>
-      <p class="result-msg" id="result-msg" hidden></p>
       <div class="gallery" id="gallery"></div>
       <ul class="other-list" id="other-files"></ul>
     </section>
@@ -567,17 +568,12 @@
     const downloadForm = tabs.download.panel;
     const videoForm = tabs.video.panel;
     const bypassInput = document.getElementById("bypass-url");
-    const downloadInput = document.getElementById("download-url");
+    const dlRows = document.getElementById("dl-rows");
     const videoHtml = document.getElementById("video-html");
     const videoBase = document.getElementById("video-base");
     const videoFile = document.getElementById("video-file");
 
     const statusLine = document.getElementById("status");
-    const progress = document.getElementById("progress");
-    const progressBar = document.getElementById("progress-bar");
-    const passwordForm = document.getElementById("password-form");
-    const passwordInput = document.getElementById("archive-password");
-    const unlockButton = document.getElementById("unlock-button");
 
     const result = document.getElementById("result");
     const jobName = document.getElementById("job-name");
@@ -588,14 +584,9 @@
 
     const bypassResult = document.getElementById("bypass-result");
     const bypassList = document.getElementById("bypass-list");
-    const dlSubtabs = document.getElementById("dl-subtabs");
-    const resultMsg = document.getElementById("result-msg");
 
     let currentKind = "download";
-    let activeJobId = "";        // the download job currently being processed (for its password)
-    let batchJobIds = [];        // every job id in the current download batch (for cleanup)
-    let downloadResults = [];    // one entry per link: {url, name, files} or {url, failed, error}
-    let activeResultIndex = -1;  // which per-link sub-tab is shown
+    let lastDlRow = null;   // the trailing empty download row
 
     const fmtBytes = (n) => {
       if (!Number.isFinite(n) || n <= 0) return "0 B";
@@ -611,12 +602,10 @@
     }
 
     function setBusy(busy) {
-      for (const form of [bypassForm, downloadForm]) {
-        const button = form.querySelector("button[type=submit]");
-        const field = form.querySelector("textarea, input");
-        if (button) button.disabled = busy;
-        if (field) field.disabled = busy;
-      }
+      // Only the Bypass form has a single submit; download rows manage themselves.
+      const button = bypassForm.querySelector("button[type=submit]");
+      if (button) button.disabled = busy;
+      bypassInput.disabled = busy;
     }
 
     function selectTab(name) {
@@ -652,18 +641,6 @@
       otherFiles.replaceChildren();
       result.hidden = true;
       bypassResult.hidden = true;
-    }
-
-    async function clearBatch() {
-      const ids = batchJobIds.slice();
-      batchJobIds = [];
-      clearResult();
-      progress.hidden = true;
-      passwordForm.hidden = true;
-      passwordInput.value = "";
-      for (const id of ids) {
-        try { await fetch(`/api/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }); } catch (_) {}
-      }
     }
 
     /* ---- media carousel ---- */
@@ -908,92 +885,203 @@
       otherFiles.append(li);
     }
 
-    function prepareDownloadResult() {
-      currentKind = "download";
-      clearResult();
-      result.hidden = false;
-      clearButton.hidden = false;
-      jobName.textContent = "Downloads";
-      jobMeta.textContent = "";
-      dlSubtabs.replaceChildren();
-      gallery.replaceChildren();
-      gallery.hidden = true;
-      otherFiles.replaceChildren();
-      resultMsg.hidden = true;
-      mediaItems = [];
-      batchJobIds = [];
-      downloadResults = [];
-      activeResultIndex = -1;
+    /* ---- Download tab: one independent row per link ---- */
+    function setRowStatus(rowObj, msg, kind) {
+      const s = rowObj.row.querySelector(".dl-status");
+      s.hidden = false;
+      s.textContent = msg;
+      if (kind) s.dataset.kind = kind; else s.removeAttribute("data-kind");
     }
 
-    function shortName(entry) {
-      if (entry.name) return entry.name;
-      try {
-        const last = new URL(entry.url).pathname.split("/").filter(Boolean).pop();
-        return last || entry.url;
-      } catch (_) { return entry.url; }
+    function addRowOther(listEl, item) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.textContent = item.name;
+      link.setAttribute("download", item.name);
+      const size = document.createElement("span");
+      size.className = "size";
+      size.textContent = fmtBytes(item.size);
+      li.append(link, size);
+      listEl.append(li);
     }
 
-    // One sub-tab per downloaded link; the first to land is shown automatically.
-    function addResult(entry) {
-      const index = downloadResults.length;
-      downloadResults.push(entry);
-      const tab = document.createElement("button");
-      tab.type = "button";
-      tab.className = "subtab" + (entry.failed ? " failed" : "");
-      tab.setAttribute("role", "tab");
-      tab.title = entry.url;
-      tab.textContent = (entry.failed ? "⚠ " : "") + shortName(entry);
-      tab.addEventListener("click", () => selectResult(index));
-      dlSubtabs.append(tab);
-      if (activeResultIndex === -1) selectResult(index);
-    }
-
-    function selectResult(index) {
-      activeResultIndex = index;
-      [...dlSubtabs.children].forEach((b, i) => b.setAttribute("aria-selected", String(i === index)));
-      const entry = downloadResults[index];
-      gallery.replaceChildren();
-      otherFiles.replaceChildren();
-      resultMsg.hidden = true;
-      mediaItems = [];  // the carousel navigates within the selected link's media
-      if (!entry) return;
-      if (entry.failed) {
-        gallery.hidden = true;
-        resultMsg.hidden = false;
-        resultMsg.textContent = `Could not download this link: ${entry.error || "failed"}`;
-        jobMeta.textContent = entry.url;
-        return;
+    function addRowFigure(rowObj, galEl, item) {
+      const index = rowObj.media.length;  // position within this row's media
+      const figure = document.createElement("figure");
+      figure.setAttribute("role", "button");
+      figure.setAttribute("tabindex", "0");
+      figure.setAttribute("aria-label", `Open ${item.name}`);
+      const isVideo = item.kind === "video";
+      const node = document.createElement(isVideo ? "video" : "img");
+      node.setAttribute("loading", "lazy");
+      if (isVideo) {
+        figure.classList.add("is-video");
+        node.preload = "metadata";
+        node.muted = true;
+        node.playsInline = true;
+        if (!isHls(item.url)) node.src = item.url;
+      } else {
+        node.src = item.url;
+        node.alt = item.name;
       }
+      const cap = document.createElement("figcaption");
+      cap.textContent = item.name;
+      figure.append(node, cap);
+      figure.addEventListener("pointerenter", () => prefetchHls(item.url));
+      const open = () => { mediaItems = rowObj.media; openViewer(index, figure); };
+      figure.addEventListener("click", open);
+      figure.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
+      });
+      galEl.append(figure);
+    }
+
+    function renderRowMedia(rowObj, files) {
+      const galEl = rowObj.row.querySelector(".gallery");
+      const listEl = rowObj.row.querySelector(".other-list");
+      galEl.replaceChildren();
+      listEl.replaceChildren();
+      rowObj.media = [];
       const order = { image: 0, video: 1, other: 2 };
-      const files = [...(entry.files || [])].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
-      for (const item of files) {
+      const sorted = [...files].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
+      for (const item of sorted) {
         if (item.kind === "image" || item.kind === "video") {
-          addFigure(item, mediaItems.length);
-          mediaItems.push({ url: item.url, name: item.name, kind: item.kind });
+          addRowFigure(rowObj, galEl, item);
+          rowObj.media.push({ url: item.url, name: item.name, kind: item.kind });
         } else {
-          addOther(item);
+          addRowOther(listEl, item);
         }
       }
-      gallery.hidden = gallery.childElementCount === 0;
-      const totalBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
-      jobMeta.textContent =
-        `${shortName(entry)} · ${files.length} file${files.length === 1 ? "" : "s"} · ${fmtBytes(totalBytes)}`;
+      galEl.hidden = galEl.childElementCount === 0;
     }
 
-    function renderActive(state) {
-      // Live UI for the one download job being processed right now.
-      progress.hidden = true;
-      if (state.phase !== "needs_password") passwordForm.hidden = true;
+    function renderRowActive(rowObj, state) {
+      const prog = rowObj.row.querySelector(".progress");
+      const bar = rowObj.row.querySelector(".progress-bar");
+      const pw = rowObj.row.querySelector(".dl-pw");
+      prog.hidden = true;
+      if (state.phase !== "needs_password") pw.hidden = true;
       if (state.phase === "downloading") {
         const total = state.total || 0;
         const pct = total > 0 ? Math.min(100, (state.downloaded / total) * 100) : 0;
-        progress.hidden = false;
-        progressBar.style.width = `${pct}%`;
+        prog.hidden = false;
+        bar.style.width = `${pct}%`;
+        setRowStatus(rowObj, `Downloading… ${fmtBytes(state.downloaded)}${total ? " of " + fmtBytes(total) : ""}`);
+      } else if (state.phase === "extracting") {
+        setRowStatus(rowObj, state.message || "Unpacking…");
       } else if (state.phase === "needs_password") {
-        passwordForm.hidden = false;
-        if (document.activeElement !== passwordInput) passwordInput.focus();
+        pw.hidden = false;
+        setRowStatus(rowObj, state.message || "This archive needs a password.");
+      } else if (state.phase === "resolving") {
+        setRowStatus(rowObj, state.message || "Resolving…");
       }
+    }
+
+    async function submitRowPassword(rowObj) {
+      const pwInput = rowObj.row.querySelector(".dl-pw input");
+      const btn = rowObj.row.querySelector(".dl-pw button");
+      const password = pwInput.value;
+      if (!password) { setRowStatus(rowObj, "Enter the archive password.", "error"); return; }
+      if (!rowObj.jobId) return;
+      btn.disabled = true;
+      try {
+        const response = await fetch(`/api/jobs/${encodeURIComponent(rowObj.jobId)}/password`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        rowObj.row.querySelector(".dl-pw").hidden = true;
+        pwInput.value = "";
+        setRowStatus(rowObj, "Checking the password…");
+      } catch (error) {
+        setRowStatus(rowObj, error.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function runRow(rowObj) {
+      const input = rowObj.row.querySelector(".dl-url");
+      const fetchBtn = rowObj.row.querySelector(".dl-fetch");
+      let url;
+      try { url = normalizeUrl(input.value); }
+      catch (error) { setRowStatus(rowObj, error.message, "error"); return; }
+
+      // Fetching the trailing empty row spawns a fresh one below it.
+      if (rowObj.isLast) { rowObj.isLast = false; addDownloadRow(); }
+
+      input.disabled = true;
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = "Fetching…";
+      rowObj.row.querySelector(".dl-section").hidden = true;
+      setRowStatus(rowObj, "Sending the link…");
+
+      let state;
+      try {
+        rowObj.jobId = await startOne("/api/jobs", url);
+        state = await pollUntilDone(rowObj.jobId, (s) => renderRowActive(rowObj, s));
+      } catch (error) {
+        state = { phase: "error", error: error.message };
+      }
+      rowObj.row.querySelector(".progress").hidden = true;
+      rowObj.row.querySelector(".dl-pw").hidden = true;
+
+      if (state.phase === "ready") {
+        const files = state.files || [];
+        renderRowMedia(rowObj, files);
+        rowObj.row.querySelector(".dl-section").hidden = false;
+        const bytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
+        setRowStatus(rowObj,
+          `${state.name || "file"} — ${files.length} file${files.length === 1 ? "" : "s"} · ${fmtBytes(bytes)}`,
+          "success");
+        fetchBtn.textContent = "Fetched";
+      } else {
+        setRowStatus(rowObj, `Could not download: ${state.error || state.message || "failed"}`, "error");
+        fetchBtn.textContent = "Retry";
+        fetchBtn.disabled = false;
+        input.disabled = false;
+      }
+    }
+
+    function addDownloadRow() {
+      const row = document.createElement("div");
+      row.className = "dl-row";
+      row.innerHTML =
+        '<div class="row">' +
+        '<input class="dl-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="A direct download link (MediaFire / Pixeldrain pages work too)">' +
+        '<button class="button dl-fetch" type="button">Fetch</button>' +
+        '</div>' +
+        '<div class="progress" hidden><div class="progress-bar"></div></div>' +
+        '<p class="dl-status" hidden></p>' +
+        '<form class="password-box dl-pw" hidden>' +
+        '<label>Archive password</label>' +
+        '<div class="row"><input type="password" autocomplete="off" placeholder="Password"><button class="button" type="submit">Unlock</button></div>' +
+        '</form>' +
+        '<div class="dl-section" hidden>' +
+        '<button class="section-toggle" type="button">▾ Images &amp; videos</button>' +
+        '<div class="section-body"><div class="gallery"></div><ul class="other-list"></ul></div>' +
+        '</div>';
+      const rowObj = { row, media: [], jobId: "", isLast: true };
+      row.querySelector(".dl-fetch").addEventListener("click", () => runRow(rowObj));
+      row.querySelector(".dl-url").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") { event.preventDefault(); runRow(rowObj); }
+      });
+      row.querySelector(".dl-pw").addEventListener("submit", (event) => {
+        event.preventDefault();
+        submitRowPassword(rowObj);
+      });
+      const toggle = row.querySelector(".section-toggle");
+      const body = row.querySelector(".section-body");
+      toggle.addEventListener("click", () => {
+        body.hidden = !body.hidden;
+        toggle.textContent = (body.hidden ? "▸" : "▾") + " Images & videos";
+      });
+      dlRows.append(row);
+      lastDlRow = rowObj;
+      return rowObj;
     }
 
     function pollUntilDone(id, onState) {
@@ -1026,37 +1114,6 @@
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
       return data.id;
-    }
-
-    async function runDownloadBatch(urls) {
-      prepareDownloadResult();
-      setBusy(true);
-      let done = 0, failed = 0;
-      for (let i = 0; i < urls.length; i++) {
-        setStatus(`Processing ${i + 1} of ${urls.length}…`);
-        let state;
-        try {
-          const id = await startOne("/api/jobs", urls[i]);
-          batchJobIds.push(id);
-          activeJobId = id;
-          state = await pollUntilDone(id, renderActive);
-        } catch (error) {
-          state = { phase: "error", error: error.message };
-        }
-        activeJobId = "";
-        progress.hidden = true;
-        passwordForm.hidden = true;
-        if (state.phase === "ready") {
-          addResult({ url: urls[i], name: state.name, files: state.files || [] });
-          done++;
-        } else {
-          addResult({ url: urls[i], failed: true, error: state.error || state.message });
-          failed++;
-        }
-      }
-      setStatus(`Done — ${done} ready${failed ? `, ${failed} failed` : ""} of ${urls.length}.`,
-                done ? "success" : "error");
-      setBusy(false);
     }
 
     function addBypassRow(url) {
@@ -1107,8 +1164,9 @@
         dl.className = "button secondary";
         dl.textContent = "⤓ Download";
         dl.addEventListener("click", () => {
-          const existing = downloadInput.value.trim();
-          downloadInput.value = existing ? existing + "\n" + state.destination : state.destination;
+          const target = (lastDlRow && !lastDlRow.row.querySelector(".dl-url").value.trim())
+            ? lastDlRow : addDownloadRow();
+          target.row.querySelector(".dl-url").value = state.destination;
           selectTab("download");
         });
         actions.append(copy, play, dl);
@@ -1158,21 +1216,19 @@
       return { urls, invalid };
     }
 
-    function submitBatch(field, kind) {
-      return (event) => {
-        event.preventDefault();
-        const { urls, invalid } = parseUrls(field.value);
-        if (!urls.length) {
-          setStatus(invalid ? "No valid links found." : "Paste at least one link.", "error");
-          return;
-        }
-        if (kind === "bypass") runBypassBatch(urls);
-        else runDownloadBatch(urls);
-      };
-    }
+    bypassForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const { urls, invalid } = parseUrls(bypassInput.value);
+      if (!urls.length) {
+        setStatus(invalid ? "No valid links found." : "Paste at least one link.", "error");
+        return;
+      }
+      runBypassBatch(urls);
+    });
 
-    bypassForm.addEventListener("submit", submitBatch(bypassInput, "bypass"));
-    downloadForm.addEventListener("submit", submitBatch(downloadInput, "download"));
+    // Download rows each have their own Fetch button; the form itself never submits.
+    downloadForm.addEventListener("submit", (event) => event.preventDefault());
+    addDownloadRow();  // start with one empty row
 
     /* ---- Video tab: pull every URL out of pasted HTML ---- */
     const VIDEO_EXT = /\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:[?#]|$)/i;
@@ -1391,42 +1447,6 @@
       };
       reader.onerror = () => setStatus("Could not read that file.", "error");
       reader.readAsText(file);
-    });
-
-    passwordForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (!activeJobId) return;
-      const password = passwordInput.value;
-      if (!password) {
-        setStatus("Enter the archive password.", "error");
-        return;
-      }
-      unlockButton.disabled = true;
-      try {
-        const response = await fetch(
-          `/api/jobs/${encodeURIComponent(activeJobId)}/password`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ password }),
-          }
-        );
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-        passwordForm.hidden = true;
-        passwordInput.value = "";
-        setStatus("Checking the password…");
-        // The batch's own poll loop picks up the result; no extra poll needed.
-      } catch (error) {
-        setStatus(error.message, "error");
-      } finally {
-        unlockButton.disabled = false;
-      }
-    });
-
-    clearButton.addEventListener("click", async () => {
-      await clearBatch();
-      setStatus("Cleared.");
     });
 
     // Default tab.
