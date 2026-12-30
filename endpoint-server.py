@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve the ShortXLinks bypass page and its local resolve endpoint."""
+"""Serve the Endpoint page and its local resolve endpoint."""
 
 import argparse
 import json
@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 
 HERE = Path(__file__).resolve().parent
-HTML_FILE = HERE / "shortxlinks-bypass.html"
+HTML_FILE = HERE / "endpoint.html"
 RESOLVER = HERE / "resolve.py"
 
 
@@ -60,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if path in {"/", "/shortxlinks-bypass.html"}:
+        if path in {"/", "/endpoint.html"}:
             body = HTML_FILE.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -213,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Serve the Link Resolver page.")
+    parser = argparse.ArgumentParser(description="Serve the Endpoint page.")
     parser.add_argument(
         "--host",
         default=os.environ.get("HOST", "127.0.0.1"),
@@ -252,7 +252,7 @@ def main():
         httpd = ThreadingHTTPServer((host, args.port), Handler)
 
     bound_port = httpd.server_address[1]
-    print(f"Link Resolver is running on {host}:{bound_port}", flush=True)
+    print(f"Endpoint is running on {host}:{bound_port}", flush=True)
     print("Press Ctrl+C to stop.", flush=True)
 
     if loopback and not args.no_browser:
