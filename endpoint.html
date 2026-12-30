@@ -157,6 +157,14 @@
 
     input[type="file"] { height: auto; padding: 8px 10px; font-size: 0.82rem; background: #0e0c14; }
 
+    .urls { min-height: 84px; font-size: 0.85rem; }
+    .bypass-row { padding: 12px 0; border-top: 1px dashed var(--line); }
+    .bypass-row:first-child { border-top: none; padding-top: 0; }
+    .bypass-src { color: var(--muted); font-size: 0.76rem; overflow-wrap: anywhere; margin-bottom: 6px; }
+    .bypass-body { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+    .bypass-body.error { color: var(--danger); }
+    .other-list li.failed span:first-child { color: var(--danger); overflow-wrap: anywhere; }
+
     .button {
       display: inline-flex;
       align-items: center;
@@ -424,29 +432,26 @@
     <section class="card">
       <!-- Bypass tab -->
       <form id="bypass-form" class="panel" role="tabpanel" aria-labelledby="tab-bypass" hidden>
-        <label for="bypass-url">Locked or shortened link</label>
-        <div class="row">
-          <input id="bypass-url" name="url" type="text" inputmode="url" autocomplete="off"
-                 autocapitalize="off" spellcheck="false"
-                 placeholder="https://shorte.st/…  ·  https://shortxlinks.com/…  ·  a redirect shortener">
-          <button class="button" type="submit">Resolve</button>
-        </div>
+        <label for="bypass-url">Locked or shortened links</label>
+        <textarea id="bypass-url" class="urls" inputmode="url" autocomplete="off"
+                  autocapitalize="off" spellcheck="false"
+                  placeholder="One link per line — shorte.st, shortxlinks.in, redirect shorteners…"></textarea>
+        <button class="button" type="submit" style="margin-top: 9px;">Resolve all</button>
         <p class="hint">
-          Resolves plain shorteners and the sites Endpoint has resolvers for. CAPTCHA /
-          Cloudflare / ad-gate pages may not resolve — Endpoint says so rather than guessing.
+          One link per line, resolved in parallel. Plain shorteners and supported sites
+          resolve; CAPTCHA / Cloudflare / ad-gate pages may not — Endpoint says so rather
+          than guessing.
         </p>
       </form>
 
       <!-- Download tab -->
       <form id="download-form" class="panel" role="tabpanel" aria-labelledby="tab-download">
-        <label for="download-url">Direct download link</label>
-        <div class="row">
-          <input id="download-url" name="url" type="text" inputmode="url" autocomplete="off"
-                 autocapitalize="off" spellcheck="false"
-                 placeholder="A direct download link from any host (MediaFire / Pixeldrain pages work too)">
-          <button class="button" type="submit">Fetch</button>
-        </div>
-        <p class="hint">Any direct download URL. MediaFire and Pixeldrain page links are resolved for you.</p>
+        <label for="download-url">Direct download links</label>
+        <textarea id="download-url" class="urls" inputmode="url" autocomplete="off"
+                  autocapitalize="off" spellcheck="false"
+                  placeholder="One direct download link per line (MediaFire / Pixeldrain pages work too)"></textarea>
+        <button class="button" type="submit" style="margin-top: 9px;">Fetch all</button>
+        <p class="hint">One link per line, downloaded one at a time; images and videos collect in one gallery below.</p>
       </form>
 
       <!-- Video tab -->
@@ -486,12 +491,8 @@
 
     <!-- Bypass result -->
     <section class="card bypass-result" id="bypass-result" aria-live="polite" hidden>
-      <p class="eyebrow">Resolved link</p>
-      <a class="link-box" id="bypass-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-      <div class="actions">
-        <button class="button secondary" id="bypass-copy" type="button">Copy link</button>
-        <button class="button" id="bypass-download" type="button">Download it here</button>
-      </div>
+      <p class="eyebrow">Resolved links</p>
+      <div id="bypass-list"></div>
     </section>
 
     <!-- Download / Gofile result -->
@@ -561,19 +562,11 @@
     const clearButton = document.getElementById("clear-button");
 
     const bypassResult = document.getElementById("bypass-result");
-    const bypassLink = document.getElementById("bypass-link");
-    const bypassCopy = document.getElementById("bypass-copy");
-    const bypassDownloadBtn = document.getElementById("bypass-download");
+    const bypassList = document.getElementById("bypass-list");
 
-    const STORAGE_KEY = "endpoint.job";
-    let currentId = "";
     let currentKind = "download";
-    let pollTimer = 0;
-
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
-      if (saved && saved.id) { currentId = saved.id; currentKind = saved.kind || "download"; }
-    } catch (_) { /* ignore */ }
+    let activeJobId = "";   // the download job currently being processed (for its password)
+    let batchJobIds = [];   // every job id in the current download batch (for cleanup)
 
     const fmtBytes = (n) => {
       if (!Number.isFinite(n) || n <= 0) return "0 B";
@@ -588,17 +581,12 @@
       else statusLine.removeAttribute("data-kind");
     }
 
-    function activeForm() {
-      if (currentKind === "bypass") return bypassForm;
-      return downloadForm;
-    }
-
     function setBusy(busy) {
       for (const form of [bypassForm, downloadForm]) {
         const button = form.querySelector("button[type=submit]");
-        const input = form.querySelector("input");
-        if (button) button.disabled = busy && form === activeForm();
-        if (input) input.disabled = busy && form === activeForm();
+        const field = form.querySelector("textarea, input");
+        if (button) button.disabled = busy;
+        if (field) field.disabled = busy;
       }
     }
 
@@ -637,15 +625,16 @@
       bypassResult.hidden = true;
     }
 
-    function forgetJob() {
-      currentId = "";
-      sessionStorage.removeItem(STORAGE_KEY);
-      clearTimeout(pollTimer);
+    async function clearBatch() {
+      const ids = batchJobIds.slice();
+      batchJobIds = [];
       clearResult();
       progress.hidden = true;
       passwordForm.hidden = true;
       passwordInput.value = "";
-      setBusy(false);
+      for (const id of ids) {
+        try { await fetch(`/api/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }); } catch (_) {}
+      }
     }
 
     /* ---- media carousel ---- */
@@ -890,17 +879,22 @@
       otherFiles.append(li);
     }
 
-    function showReady(state) {
-      const order = { image: 0, video: 1, other: 2 };
-      const files = [...state.files].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
-      const total = files.reduce((sum, f) => sum + (f.size || 0), 0);
-      jobName.textContent = state.name || "Downloaded file";
-      jobMeta.textContent = `${files.length} file${files.length === 1 ? "" : "s"} · ${fmtBytes(total)}`;
+    function prepareDownloadResult() {
+      currentKind = "download";
       clearResult();
-      clearButton.hidden = false;
       result.hidden = false;
-
+      clearButton.hidden = false;
+      jobName.textContent = "Downloads";
+      jobMeta.textContent = "";
+      gallery.hidden = true;
       mediaItems = [];
+      batchJobIds = [];
+    }
+
+    function appendReady(state) {
+      // Append one finished job's media/files to the shared gallery + carousel.
+      const order = { image: 0, video: 1, other: 2 };
+      const files = [...(state.files || [])].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
       for (const item of files) {
         if (item.kind === "image" || item.kind === "video") {
           addFigure(item, mediaItems.length);
@@ -909,124 +903,210 @@
           addOther(item);
         }
       }
-      gallery.hidden = gallery.childElementCount === 0;
+      if (gallery.childElementCount) gallery.hidden = false;
     }
 
-    function showBypass(state) {
-      clearResult();
-      bypassResult.hidden = false;
-      bypassLink.textContent = state.destination;
-      bypassLink.href = state.destination;
+    function addFailed(url, reason) {
+      const li = document.createElement("li");
+      li.className = "failed";
+      const name = document.createElement("span");
+      name.textContent = url;
+      const err = document.createElement("span");
+      err.className = "size";
+      err.textContent = reason || "failed";
+      li.append(name, err);
+      otherFiles.append(li);
     }
 
-    function render(state) {
+    function renderActive(state) {
+      // Live UI for the one download job being processed right now.
       progress.hidden = true;
       if (state.phase !== "needs_password") passwordForm.hidden = true;
-
-      if (currentKind === "bypass") {
-        if (state.phase === "ready") {
-          setStatus(state.message || "Resolved.", "success");
-          showBypass(state);
-        } else if (state.phase === "error") {
-          setStatus(`Could not resolve: ${state.error || state.message}`, "error");
-          clearResult();
-          setBusy(false);
-        } else {
-          setStatus(state.message || "Resolving…");
-        }
-        return;
-      }
-
       if (state.phase === "downloading") {
         const total = state.total || 0;
         const pct = total > 0 ? Math.min(100, (state.downloaded / total) * 100) : 0;
         progress.hidden = false;
         progressBar.style.width = `${pct}%`;
-        setStatus(
-          `Downloading… ${fmtBytes(state.downloaded)} of ${total ? fmtBytes(total) : "?"} (${pct.toFixed(0)}%)`
-        );
-      } else if (state.phase === "ready") {
-        setStatus(`Ready — ${state.files.length} file(s) staged on the temporary server.`, "success");
-        showReady(state);
-      } else if (state.phase === "error") {
-        setStatus(`Could not stage the file: ${state.error || state.message}`, "error");
-        clearResult();
-        setBusy(false);
       } else if (state.phase === "needs_password") {
         passwordForm.hidden = false;
-        setStatus(state.message || "This archive needs a password.");
         if (document.activeElement !== passwordInput) passwordInput.focus();
-      } else {
-        setStatus(state.message || "Working…");
       }
     }
 
-    async function poll(id) {
-      clearTimeout(pollTimer);
-      let state;
-      try {
-        const response = await fetch(`/api/jobs/${encodeURIComponent(id)}`);
-        if (response.status === 404) {
-          setStatus("That job is gone or expired. Paste the link again.");
-          forgetJob();
-          return;
-        }
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        state = await response.json();
-      } catch (error) {
-        setStatus(`Lost contact with the server (${error.message}). Retrying…`, "error");
-        pollTimer = setTimeout(() => poll(id), 1500);
-        return;
-      }
-      render(state);
-      if (state.phase === "ready" || state.phase === "error") {
-        setBusy(false);
-        return;
-      }
-      pollTimer = setTimeout(() => poll(id), 800);
+    function pollUntilDone(id, onState) {
+      return new Promise((resolve) => {
+        const tick = async () => {
+          let state;
+          try {
+            const response = await fetch(`/api/jobs/${encodeURIComponent(id)}`);
+            if (response.status === 404) { resolve({ phase: "error", error: "job expired" }); return; }
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            state = await response.json();
+          } catch (_) {
+            setTimeout(tick, 1500);
+            return;
+          }
+          if (onState) onState(state);
+          if (state.phase === "ready" || state.phase === "error") { resolve(state); return; }
+          setTimeout(tick, 800);
+        };
+        tick();
+      });
     }
 
-    async function startJob(url, kind) {
-      currentKind = kind;
-      clearTimeout(pollTimer);
-      clearResult();
+    async function startOne(endpoint, url) {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      return data.id;
+    }
+
+    async function runDownloadBatch(urls) {
+      prepareDownloadResult();
       setBusy(true);
-      setStatus(kind === "bypass" ? "Sending the link to resolve…" : "Sending the link to the server…");
-      const endpoint = kind === "bypass" ? "/api/bypass" : "/api/jobs";
-      try {
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url }),
+      let done = 0, failed = 0;
+      for (let i = 0; i < urls.length; i++) {
+        setStatus(`Processing ${i + 1} of ${urls.length}…`);
+        let state;
+        try {
+          const id = await startOne("/api/jobs", urls[i]);
+          batchJobIds.push(id);
+          activeJobId = id;
+          state = await pollUntilDone(id, renderActive);
+        } catch (error) {
+          state = { phase: "error", error: error.message };
+        }
+        activeJobId = "";
+        progress.hidden = true;
+        passwordForm.hidden = true;
+        if (state.phase === "ready") { appendReady(state); done++; }
+        else { failed++; addFailed(urls[i], state.error || state.message); }
+        jobMeta.textContent =
+          `${done} ready${failed ? `, ${failed} failed` : ""} of ${urls.length} · ${mediaItems.length} media`;
+      }
+      setStatus(`Done — ${done} ready${failed ? `, ${failed} failed` : ""} of ${urls.length}.`,
+                done ? "success" : "error");
+      setBusy(false);
+    }
+
+    function addBypassRow(url) {
+      const row = document.createElement("div");
+      row.className = "bypass-row";
+      const src = document.createElement("div");
+      src.className = "bypass-src";
+      src.textContent = url;
+      const body = document.createElement("div");
+      body.className = "bypass-body";
+      body.textContent = "Resolving…";
+      row.append(src, body);
+      bypassList.append(row);
+      return row;
+    }
+
+    function fillBypassRow(row, url, state) {
+      const body = row.querySelector(".bypass-body");
+      body.replaceChildren();
+      body.className = "bypass-body";
+      if (state.phase === "ready" && state.destination) {
+        const link = document.createElement("a");
+        link.className = "link-box";
+        link.href = state.destination;
+        link.textContent = state.destination;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "button secondary";
+        copy.textContent = "Copy";
+        copy.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(state.destination);
+            copy.textContent = "Copied";
+            setTimeout(() => { copy.textContent = "Copy"; }, 1500);
+          } catch (_) { /* clipboard may be unavailable */ }
         });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-        currentId = data.id;
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ id: currentId, kind }));
-        render(data);
-        poll(currentId);
-      } catch (error) {
-        setStatus(`Could not start: ${error.message}`, "error");
-        setBusy(false);
+        const play = document.createElement("button");
+        play.type = "button";
+        play.className = "button secondary";
+        play.textContent = "▶ Play";
+        play.addEventListener("click", () => playUrl(state.destination, state.destination));
+        const dl = document.createElement("button");
+        dl.type = "button";
+        dl.className = "button secondary";
+        dl.textContent = "⤓ Download";
+        dl.addEventListener("click", () => {
+          const existing = downloadInput.value.trim();
+          downloadInput.value = existing ? existing + "\n" + state.destination : state.destination;
+          selectTab("download");
+        });
+        actions.append(copy, play, dl);
+        body.append(link, actions);
+      } else {
+        body.className = "bypass-body error";
+        body.textContent = `Could not resolve: ${state.error || state.message || "failed"}`;
       }
     }
 
-    function handleSubmit(input, kind) {
+    async function runBypassBatch(urls) {
+      currentKind = "bypass";
+      clearResult();
+      bypassResult.hidden = false;
+      bypassList.replaceChildren();
+      setBusy(true);
+      let done = 0;
+      setStatus(`Resolving ${urls.length} link${urls.length === 1 ? "" : "s"}…`);
+      await Promise.all(urls.map(async (url) => {
+        const row = addBypassRow(url);
+        let state;
+        try {
+          const id = await startOne("/api/bypass", url);
+          state = await pollUntilDone(id);
+        } catch (error) {
+          state = { phase: "error", error: error.message };
+        }
+        fillBypassRow(row, url, state);
+        done++;
+        setStatus(`Resolved ${done} of ${urls.length}.`, done === urls.length ? "success" : undefined);
+      }));
+      setBusy(false);
+    }
+
+    function parseUrls(text) {
+      const seen = new Set();
+      const urls = [];
+      let invalid = 0;
+      for (const raw of String(text || "").split(/[\r\n]+/)) {
+        const line = raw.trim();
+        if (!line) continue;
+        try {
+          const u = normalizeUrl(line);
+          if (!seen.has(u)) { seen.add(u); urls.push(u); }
+        } catch (_) { invalid++; }
+      }
+      return { urls, invalid };
+    }
+
+    function submitBatch(field, kind) {
       return (event) => {
         event.preventDefault();
-        let url;
-        try {
-          url = normalizeUrl(input.value);
-        } catch (error) {
-          setStatus(error.message, "error");
+        const { urls, invalid } = parseUrls(field.value);
+        if (!urls.length) {
+          setStatus(invalid ? "No valid links found." : "Paste at least one link.", "error");
           return;
         }
-        startJob(url, kind);
+        if (kind === "bypass") runBypassBatch(urls);
+        else runDownloadBatch(urls);
       };
     }
 
-    bypassForm.addEventListener("submit", handleSubmit(bypassInput, "bypass"));
-    downloadForm.addEventListener("submit", handleSubmit(downloadInput, "download"));
+    bypassForm.addEventListener("submit", submitBatch(bypassInput, "bypass"));
+    downloadForm.addEventListener("submit", submitBatch(downloadInput, "download"));
 
     /* ---- Video tab: pull every URL out of pasted HTML ---- */
     const VIDEO_EXT = /\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:[?#]|$)/i;
@@ -1197,7 +1277,6 @@
 
     function showFound(items) {
       currentKind = "video";
-      clearTimeout(pollTimer);
       clearResult();
       if (!items.length) {
         setStatus("No links found in that HTML.", "error");
@@ -1248,34 +1327,18 @@
       reader.readAsText(file);
     });
 
-    bypassCopy.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(bypassLink.href);
-        bypassCopy.textContent = "Copied";
-        setTimeout(() => { bypassCopy.textContent = "Copy link"; }, 1500);
-      } catch (_) { /* clipboard may be unavailable */ }
-    });
-
-    bypassDownloadBtn.addEventListener("click", () => {
-      const url = bypassLink.href;
-      selectTab("download");
-      downloadInput.value = url;
-      startJob(url, "download");
-    });
-
     passwordForm.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (!currentId) return;
+      if (!activeJobId) return;
       const password = passwordInput.value;
       if (!password) {
         setStatus("Enter the archive password.", "error");
         return;
       }
       unlockButton.disabled = true;
-      setStatus("Checking the password…");
       try {
         const response = await fetch(
-          `/api/jobs/${encodeURIComponent(currentId)}/password`,
+          `/api/jobs/${encodeURIComponent(activeJobId)}/password`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1286,7 +1349,8 @@
         if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
         passwordForm.hidden = true;
         passwordInput.value = "";
-        pollTimer = setTimeout(() => poll(currentId), 300);
+        setStatus("Checking the password…");
+        // The batch's own poll loop picks up the result; no extra poll needed.
       } catch (error) {
         setStatus(error.message, "error");
       } finally {
@@ -1295,22 +1359,12 @@
     });
 
     clearButton.addEventListener("click", async () => {
-      if (!currentId) return;
-      try {
-        await fetch(`/api/jobs/${encodeURIComponent(currentId)}`, { method: "DELETE" });
-      } catch (error) { /* the job may already be gone */ }
-      forgetJob();
-      setStatus("Deleted from the temporary server.");
+      await clearBatch();
+      setStatus("Cleared.");
     });
 
-    // Default tab, and resume a job if one is in flight.
+    // Default tab.
     selectTab("download");
-    if (currentId) {
-      if (currentKind === "bypass") selectTab("bypass");
-      setBusy(true);
-      setStatus("Resuming the last job…");
-      poll(currentId);
-    }
   </script>
 </body>
 </html>
