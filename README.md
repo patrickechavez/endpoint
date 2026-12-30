@@ -130,6 +130,33 @@ The `Dockerfile` is portable: it installs `libarchive-tools` and copies the
 app. Container hosts inject `$PORT`, which the server honours over its
 default; it binds `0.0.0.0` and runs headless when deployed.
 
+## Hosted free tiers
+
+Free-tier card/KYC rules change often — **check the provider's current pricing
+before relying on any of this.**
+
+- **Hugging Face Spaces** — this repo is preconfigured for it (the README
+  front-matter + `app_port: 7860`). **However, Docker Spaces now require a paid
+  PRO plan;** only *Static* Spaces are free, and Static cannot run this server.
+  Use HF only if you have PRO. (To deploy there: New Space → SDK **Docker**,
+  then `git remote add space https://huggingface.co/spaces/<you>/<name>` and
+  `git push space main`.)
+- **No-card free tiers that can run a Docker/Python server:** **Render** and
+  **Railway** are the most-cited — free tiers exist, though instances may sleep
+  when idle and wake on the next request. **Back4app Containers** also
+  advertises a no-card free tier. **Fly.io** and **Koyeb** usually ask for a
+  card. All of these read the `Dockerfile` directly; hosts inject `$PORT`,
+  which the server honours.
+- **Your own machine or a VPS** — simplest for full control and privacy.
+
+Set env vars (`ENDPOINT_PROXY`, `ENDPOINT_TTL_SECONDS`, `ENDPOINT_BYPASS_API`)
+in the provider's dashboard.
+
+> **Cautions for any hosted instance:** it's an open download/stream endpoint —
+> keep it **private** or put authentication in front, since anyone who can reach
+> it can make it fetch arbitrary URLs. Streaming video also burns bandwidth
+> fast, and free tiers have monthly caps that can suspend the service.
+
 ## Layout
 
 - `mediafire.py`, `pixeldrain.py` — turn a host link into a download URL
