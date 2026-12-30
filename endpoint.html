@@ -20,9 +20,7 @@
       --success: #99e1b0;
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       min-height: 100vh;
@@ -36,12 +34,10 @@
       line-height: 1.5;
     }
 
-    [hidden] {
-      display: none !important;
-    }
+    [hidden] { display: none !important; }
 
     main {
-      width: min(100% - 32px, 760px);
+      width: min(100% - 32px, 980px);
       margin: 0 auto;
       padding: 46px 0 60px;
     }
@@ -65,9 +61,36 @@
     }
 
     .lede {
-      max-width: 630px;
+      max-width: 720px;
       margin: 15px 0 26px;
       color: var(--muted);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .tab {
+      appearance: none;
+      border: none;
+      background: none;
+      padding: 10px 14px 12px;
+      margin-bottom: -1px;
+      color: var(--muted);
+      font: inherit;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+
+    .tab:hover { color: var(--text); }
+    .tab[aria-selected="true"] {
+      color: var(--text);
+      border-bottom-color: var(--accent);
     }
 
     .card {
@@ -88,10 +111,7 @@
       text-transform: uppercase;
     }
 
-    .row {
-      display: flex;
-      gap: 9px;
-    }
+    .row { display: flex; gap: 9px; }
 
     input {
       flex: 1;
@@ -107,395 +127,913 @@
       font-size: 0.9rem;
     }
 
-    input::placeholder {
-      color: #81788f;
-    }
+    input::placeholder { color: #81788f; }
 
     input:focus-visible {
       border-color: var(--accent);
       box-shadow: 0 0 0 3px rgba(255, 154, 92, 0.19);
     }
 
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      padding: 11px 13px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      outline: none;
+      background: #0e0c14;
+      color: var(--text);
+      font: inherit;
+      font-size: 0.82rem;
+      line-height: 1.4;
+      resize: vertical;
+    }
+
+    textarea::placeholder { color: #81788f; }
+    textarea:focus-visible {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(255, 154, 92, 0.19);
+    }
+
+    input[type="file"] { height: auto; padding: 8px 10px; font-size: 0.82rem; background: #0e0c14; }
+
     .button {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       height: 44px;
-      padding: 0 17px;
-      border: 1px solid var(--accent);
+      padding: 0 18px;
+      border: 1px solid transparent;
       border-radius: 10px;
-      background: var(--accent);
-      color: #17100a;
       font: inherit;
-      font-size: 0.87rem;
-      font-weight: 750;
-      line-height: 1.2;
+      font-weight: 700;
       cursor: pointer;
-      white-space: nowrap;
-      transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+      background: linear-gradient(180deg, #ffb37e, #ff9050);
+      color: #1a0f07;
     }
 
-    .button:hover:not(:disabled),
-    .button:focus-visible {
-      background: var(--accent-soft);
-      outline: none;
-    }
-
-    .button:active:not(:disabled) {
-      transform: translateY(1px);
-    }
-
-    .button:disabled {
-      cursor: wait;
-      opacity: 0.65;
-    }
+    .button:hover:not(:disabled) { filter: brightness(1.06); }
+    .button:disabled { opacity: 0.55; cursor: wait; }
 
     .button.secondary {
-      height: 36px;
-      border-color: var(--line);
-      background: #201c2b;
+      background: #1b1825;
       color: var(--text);
-      font-size: 0.8rem;
-      font-weight: 650;
-    }
-
-    .button.secondary:hover:not(:disabled),
-    .button.secondary:focus-visible {
-      border-color: var(--accent);
-      background: rgba(255, 154, 92, 0.12);
+      border-color: var(--line);
+      font-size: 0.82rem;
+      padding: 0 12px;
+      height: 36px;
     }
 
     .status {
-      min-height: 1.5em;
-      margin: 13px 2px 0;
+      margin: 14px 0 0;
       color: var(--muted);
-      font-size: 0.84rem;
-    }
-
-    .status[data-kind="error"] {
-      color: var(--danger);
-    }
-
-    .status[data-kind="success"] {
-      color: var(--success);
-    }
-
-    .result {
-      margin-top: 17px;
-      border-color: rgba(255, 154, 92, 0.45);
-    }
-
-    .result .eyebrow {
-      margin-bottom: 7px;
-      color: var(--accent);
-    }
-
-    .destination {
-      display: block;
+      font-size: 0.9rem;
       overflow-wrap: anywhere;
-      color: #ffd1ab;
-      font-size: clamp(1rem, 2.5vw, 1.2rem);
-      font-weight: 650;
-      line-height: 1.4;
-      text-decoration: underline;
-      text-decoration-color: rgba(255, 209, 171, 0.45);
-      text-underline-offset: 3px;
     }
 
-    .destination:hover,
-    .destination:focus-visible {
-      color: #fff2e3;
-      outline: none;
+    .status[data-kind="error"] { color: var(--danger); }
+    .status[data-kind="success"] { color: var(--success); }
+
+    .progress {
+      height: 7px;
+      margin-top: 12px;
+      overflow: hidden;
+      border-radius: 99px;
+      background: #252231;
     }
 
-    .result-actions {
+    .progress-bar {
+      height: 100%;
+      width: 0;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #ff9a5c, #ffd0a6);
+      transition: width 0.35s ease;
+    }
+
+    .hint { margin: 13px 0 0; color: #8f87a0; font-size: 0.8rem; }
+
+    .password-box { margin-top: 14px; }
+
+    .result { margin-top: 20px; }
+
+    .result-head {
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 9px 14px;
-      margin-top: 15px;
+      gap: 16px;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 16px;
     }
 
-    .result-meta {
+    .result-head h2 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+
+    .result-meta { margin: 4px 0 0; color: var(--muted); font-size: 0.85rem; }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    figure {
+      margin: 0;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #0e0c14;
+      cursor: zoom-in;
+    }
+
+    figure:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    figure img, figure video {
+      display: block;
+      width: 100%;
+      background: #000;
+      pointer-events: none;
+    }
+
+    figure img { height: auto; }
+
+    figcaption {
+      padding: 8px 10px;
       color: var(--muted);
-      font-size: 0.78rem;
+      font-size: 0.76rem;
+      overflow-wrap: anywhere;
     }
 
-    .note {
-      margin: 20px 0 0;
-      color: #8f879c;
-      font-size: 0.79rem;
+    .other-list {
+      margin: 16px 0 0;
+      padding: 0;
+      list-style: none;
     }
 
-    .note code {
-      color: #d5c9dd;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.93em;
+    .other-list li {
+      display: flex;
+      gap: 10px;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-top: 1px dashed var(--line);
+      font-size: 0.85rem;
     }
 
-    .error-fallback {
-      margin-top: 13px;
-      padding: 11px 13px;
-      border: 1px solid rgba(255, 156, 168, 0.32);
+    .other-list a { color: var(--accent-soft); overflow-wrap: anywhere; }
+    .other-list .size { color: var(--muted); white-space: nowrap; font-size: 0.78rem; }
+
+    .bypass-result { margin-top: 20px; }
+    .bypass-result .link-box {
+      display: block;
+      margin: 10px 0 14px;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
       border-radius: 10px;
-      background: rgba(255, 156, 168, 0.06);
-      color: #f3d8dc;
-      font-size: 0.83rem;
+      background: #0e0c14;
+      color: var(--accent-soft);
+      overflow-wrap: anywhere;
+      font-size: 0.9rem;
+    }
+    .bypass-result .actions { display: flex; flex-wrap: wrap; gap: 9px; }
+
+    .note { margin-top: 22px; color: #8f87a0; font-size: 0.8rem; }
+    code { font-size: 0.9em; color: var(--accent-soft); }
+
+    /* Lightbox / carousel */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 48px 16px 64px;
+      background: rgba(6, 5, 9, 0.92);
+      backdrop-filter: blur(4px);
     }
 
-    .error-fallback code {
-      color: #ffe7ea;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    .lightbox-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: min(1100px, 92vw);
+      max-height: 82vh;
     }
+
+    .lightbox-stage img, .lightbox-stage video {
+      max-width: min(1100px, 92vw);
+      max-height: 82vh;
+      width: auto;
+      height: auto;
+      border-radius: 10px;
+      background: #000;
+    }
+
+    .lightbox-caption {
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .lightbox-nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 48px;
+      height: 64px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(21, 19, 29, 0.85);
+      color: var(--text);
+      font-size: 1.6rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .lightbox-nav:hover { background: rgba(40, 36, 52, 0.95); }
+    .lightbox-prev { left: 14px; }
+    .lightbox-next { right: 14px; }
+
+    .lightbox-close {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(21, 19, 29, 0.85);
+      color: var(--text);
+      font-size: 1.2rem;
+      cursor: pointer;
+    }
+    .lightbox-close:hover { background: rgba(40, 36, 52, 0.95); }
 
     @media (max-width: 590px) {
-      main {
-        width: min(100% - 20px, 760px);
-        padding-top: 27px;
-      }
-
-      .row {
-        flex-direction: column;
-      }
-
-      .button {
-        width: 100%;
-      }
+      main { width: min(100% - 20px, 980px); padding-top: 27px; }
+      .row { flex-direction: column; }
+      .card .button { width: 100%; }
+      .result-head { flex-direction: column; }
+      .lightbox-nav { width: 40px; height: 54px; }
     }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <p class="eyebrow">Local tool · Endpoint</p>
+      <p class="eyebrow">Temporary staging · Endpoint</p>
       <h1>Endpoint</h1>
-      <p class="lede">Paste a link and press <strong>Resolve</strong> to follow it to its final destination. Plain shorteners resolve instantly; services with a wait page take longer, and ad-gate/unlock interstitials are reported rather than opened.</p>
+      <p class="lede">
+        Bypass a locked or shortened link, download a direct link to the temporary server,
+        or paste a page's HTML to find and play its videos. Images and videos preview right
+        here — nothing is downloaded to your machine.
+      </p>
     </header>
 
-    <section class="card" aria-label="Short link form">
-      <form id="bypass-form">
-        <label for="short-url">Link URL</label>
+    <div class="tabs" role="tablist" aria-label="Tools">
+      <button class="tab" id="tab-bypass" role="tab" type="button"
+              aria-controls="panel-bypass" aria-selected="false">Bypass</button>
+      <button class="tab" id="tab-download" role="tab" type="button"
+              aria-controls="panel-download" aria-selected="true">Download</button>
+      <button class="tab" id="tab-video" role="tab" type="button"
+              aria-controls="panel-video" aria-selected="false">Video</button>
+    </div>
+
+    <section class="card">
+      <!-- Bypass tab -->
+      <form id="bypass-form" class="panel" role="tabpanel" aria-labelledby="tab-bypass" hidden>
+        <label for="bypass-url">Locked or shortened link</label>
         <div class="row">
-          <input
-            id="short-url"
-            name="url"
-            type="text"
-            inputmode="url"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-            value=""
-            placeholder="https://example.com/abcd"
-            required
-          >
-          <button class="button" id="bypass-button" type="submit">Resolve</button>
+          <input id="bypass-url" name="url" type="text" inputmode="url" autocomplete="off"
+                 autocapitalize="off" spellcheck="false"
+                 placeholder="https://shorte.st/…  ·  https://shortxlinks.com/…  ·  a redirect shortener">
+          <button class="button" type="submit">Resolve</button>
+        </div>
+        <p class="hint">
+          Resolves plain shorteners and the sites Endpoint has resolvers for. CAPTCHA /
+          Cloudflare / ad-gate pages may not resolve — Endpoint says so rather than guessing.
+        </p>
+      </form>
+
+      <!-- Download tab -->
+      <form id="download-form" class="panel" role="tabpanel" aria-labelledby="tab-download">
+        <label for="download-url">Direct download link</label>
+        <div class="row">
+          <input id="download-url" name="url" type="text" inputmode="url" autocomplete="off"
+                 autocapitalize="off" spellcheck="false"
+                 placeholder="A direct download link from any host (MediaFire / Pixeldrain pages work too)">
+          <button class="button" type="submit">Fetch</button>
+        </div>
+        <p class="hint">Any direct download URL. MediaFire and Pixeldrain page links are resolved for you.</p>
+      </form>
+
+      <!-- Video tab -->
+      <form id="video-form" class="panel" role="tabpanel" aria-labelledby="tab-video" hidden>
+        <label for="video-html">Page HTML</label>
+        <textarea id="video-html" spellcheck="false"
+                  placeholder="Paste the page's HTML here (View Source, or copy the element's outerHTML) — or load an .html file below."></textarea>
+        <div class="row" style="margin-top: 9px;">
+          <input id="video-base" type="text" inputmode="url" autocomplete="off"
+                 autocapitalize="off" spellcheck="false"
+                 placeholder="Optional: the page URL (resolves relative video links)">
+          <button class="button" type="submit">Find videos</button>
+        </div>
+        <div style="margin-top: 9px;">
+          <input id="video-file" type="file" accept=".html,.htm,text/html">
+        </div>
+        <p class="hint">
+          Reads &lt;video&gt;/&lt;source&gt; tags, og:video / twitter:player tags, and direct
+          .mp4/.webm/.m4v/.mov/.m3u8 URLs in the HTML, then plays them here in your browser.
+          HLS (.m3u8) plays in Safari only.
+        </p>
+      </form>
+
+      <p class="status" id="status" role="status" aria-live="polite">Ready.</p>
+      <div class="progress" id="progress" hidden>
+        <div class="progress-bar" id="progress-bar"></div>
+      </div>
+
+      <form id="password-form" class="password-box" hidden>
+        <label for="archive-password">Archive password</label>
+        <div class="row">
+          <input id="archive-password" name="password" type="password" autocomplete="off" placeholder="Password">
+          <button class="button" id="unlock-button" type="submit">Unlock</button>
         </div>
       </form>
-      <p class="status" id="status" role="status" aria-live="polite">Ready.</p>
-      <div class="error-fallback" id="server-help" hidden>
-        Start the local helper first: <code>python3 endpoint-server.py</code>
+    </section>
+
+    <!-- Bypass result -->
+    <section class="card bypass-result" id="bypass-result" aria-live="polite" hidden>
+      <p class="eyebrow">Resolved link</p>
+      <a class="link-box" id="bypass-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+      <div class="actions">
+        <button class="button secondary" id="bypass-copy" type="button">Copy link</button>
+        <button class="button" id="bypass-download" type="button">Download it here</button>
       </div>
     </section>
 
+    <!-- Download / Gofile result -->
     <section class="card result" id="result" aria-live="polite" hidden>
-      <p class="eyebrow">Final destination</p>
-      <a class="destination" id="destination-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-      <div class="result-actions">
-        <button class="button secondary" id="copy-button" type="button">Copy link</button>
-        <span class="result-meta" id="result-meta"></span>
+      <div class="result-head">
+        <div>
+          <p class="eyebrow">Ready · temporary</p>
+          <h2 id="job-name"></h2>
+          <p class="result-meta" id="job-meta"></p>
+        </div>
+        <button class="button secondary" id="clear-button" type="button">Delete from server</button>
       </div>
+      <div class="gallery" id="gallery"></div>
+      <ul class="other-list" id="other-files"></ul>
     </section>
 
-    <p class="note" id="note">
-      The page uses a local helper at <code>127.0.0.1:8765</code> that picks a resolver by host — a dedicated flow for supported services, or a generic redirect-follower for everything else — and streams progress as it works.
+    <p class="note">
+      Files live only on the temporary server and are removed automatically.
+      The server unpacks archives with <code>bsdtar</code>; links and path-escaping
+      entries are refused.
     </p>
   </main>
 
-  <script>
-    const API = location.protocol === "file:"
-      ? "http://127.0.0.1:8765/api/resolve"
-      : "/api/resolve";
+  <!-- Lightbox -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Media viewer" hidden>
+    <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close">✕</button>
+    <button class="lightbox-nav lightbox-prev" id="lightbox-prev" type="button" aria-label="Previous">‹</button>
+    <div class="lightbox-stage" id="lightbox-stage"></div>
+    <button class="lightbox-nav lightbox-next" id="lightbox-next" type="button" aria-label="Next">›</button>
+    <p class="lightbox-caption" id="lightbox-caption"></p>
+  </div>
 
-    const form = document.getElementById("bypass-form");
-    const urlInput = document.getElementById("short-url");
-    const bypassButton = document.getElementById("bypass-button");
-    const status = document.getElementById("status");
+  <script>
+    const tabs = {
+      bypass: { tab: document.getElementById("tab-bypass"), panel: document.getElementById("bypass-form") },
+      download: { tab: document.getElementById("tab-download"), panel: document.getElementById("download-form") },
+      video: { tab: document.getElementById("tab-video"), panel: document.getElementById("video-form") },
+    };
+    const bypassForm = tabs.bypass.panel;
+    const downloadForm = tabs.download.panel;
+    const videoForm = tabs.video.panel;
+    const bypassInput = document.getElementById("bypass-url");
+    const downloadInput = document.getElementById("download-url");
+    const videoHtml = document.getElementById("video-html");
+    const videoBase = document.getElementById("video-base");
+    const videoFile = document.getElementById("video-file");
+
+    const statusLine = document.getElementById("status");
+    const progress = document.getElementById("progress");
+    const progressBar = document.getElementById("progress-bar");
+    const passwordForm = document.getElementById("password-form");
+    const passwordInput = document.getElementById("archive-password");
+    const unlockButton = document.getElementById("unlock-button");
+
     const result = document.getElementById("result");
-    const destinationLink = document.getElementById("destination-link");
-    const resultMeta = document.getElementById("result-meta");
-    const copyButton = document.getElementById("copy-button");
-    const serverHelp = document.getElementById("server-help");
-    let lastDestination = "";
-    let copyResetTimer = 0;
+    const jobName = document.getElementById("job-name");
+    const jobMeta = document.getElementById("job-meta");
+    const gallery = document.getElementById("gallery");
+    const otherFiles = document.getElementById("other-files");
+    const clearButton = document.getElementById("clear-button");
+
+    const bypassResult = document.getElementById("bypass-result");
+    const bypassLink = document.getElementById("bypass-link");
+    const bypassCopy = document.getElementById("bypass-copy");
+    const bypassDownloadBtn = document.getElementById("bypass-download");
+
+    const STORAGE_KEY = "endpoint.job";
+    let currentId = "";
+    let currentKind = "download";
+    let pollTimer = 0;
+
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
+      if (saved && saved.id) { currentId = saved.id; currentKind = saved.kind || "download"; }
+    } catch (_) { /* ignore */ }
+
+    const fmtBytes = (n) => {
+      if (!Number.isFinite(n) || n <= 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
+      return `${(n / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    };
 
     function setStatus(message, kind) {
-      status.textContent = message;
-      if (kind) status.dataset.kind = kind;
-      else status.removeAttribute("data-kind");
+      statusLine.textContent = message;
+      if (kind) statusLine.dataset.kind = kind;
+      else statusLine.removeAttribute("data-kind");
+    }
+
+    function activeForm() {
+      if (currentKind === "bypass") return bypassForm;
+      return downloadForm;
     }
 
     function setBusy(busy) {
-      bypassButton.disabled = busy;
-      bypassButton.textContent = busy ? "Resolving…" : "Resolve";
-      urlInput.disabled = busy;
-      form.setAttribute("aria-busy", String(busy));
+      for (const form of [bypassForm, downloadForm]) {
+        const button = form.querySelector("button[type=submit]");
+        const input = form.querySelector("input");
+        if (button) button.disabled = busy && form === activeForm();
+        if (input) input.disabled = busy && form === activeForm();
+      }
+    }
+
+    function selectTab(name) {
+      for (const [key, { tab, panel }] of Object.entries(tabs)) {
+        const on = key === name;
+        tab.setAttribute("aria-selected", String(on));
+        panel.hidden = !on;
+      }
+    }
+
+    for (const [name, { tab }] of Object.entries(tabs)) {
+      tab.addEventListener("click", () => selectTab(name));
     }
 
     function normalizeUrl(raw) {
-      const value = raw.trim();
+      const value = (raw || "").trim();
       if (!value) throw new Error("Paste a link first.");
-      const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+      const withScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value) ? value : `https://${value}`;
       let parsed;
       try {
         parsed = new URL(withScheme);
       } catch (error) {
         throw new Error("That does not look like a valid URL.");
       }
-      if (!/^https?:$/.test(parsed.protocol) || !parsed.hostname) {
-        throw new Error("Enter an http:// or https:// link.");
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        throw new Error("That does not look like a valid URL.");
       }
       return parsed.href;
     }
 
-    function prettifyProgress(message) {
-      return message
-        .replace(/^\[\d+\/\d+\]\s*/, "")
-        .replace(/^PROGRESS:\s*/, "")
-        .trim() || message;
+    function clearResult() {
+      gallery.replaceChildren();
+      otherFiles.replaceChildren();
+      result.hidden = true;
+      bypassResult.hidden = true;
     }
 
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      result.hidden = true;
-      serverHelp.hidden = true;
-      lastDestination = "";
+    function forgetJob() {
+      currentId = "";
+      sessionStorage.removeItem(STORAGE_KEY);
+      clearTimeout(pollTimer);
+      clearResult();
+      progress.hidden = true;
+      passwordForm.hidden = true;
+      passwordInput.value = "";
+      setBusy(false);
+    }
 
-      let url;
-      try {
-        url = normalizeUrl(urlInput.value);
-      } catch (error) {
-        setStatus(error.message, "error");
+    /* ---- media carousel ---- */
+    const lightbox = document.getElementById("lightbox");
+    const lightboxStage = document.getElementById("lightbox-stage");
+    const lightboxCaption = document.getElementById("lightbox-caption");
+    const lightboxPrev = document.getElementById("lightbox-prev");
+    const lightboxNext = document.getElementById("lightbox-next");
+    const lightboxClose = document.getElementById("lightbox-close");
+
+    let mediaItems = [];
+    let viewerIndex = 0;
+    let viewerOpener = null;
+
+    function pauseStageVideo() {
+      const video = lightboxStage.querySelector("video");
+      if (video) { try { video.pause(); } catch (_) {} }
+    }
+
+    function renderStage() {
+      pauseStageVideo();
+      lightboxStage.replaceChildren();
+      const item = mediaItems[viewerIndex];
+      if (!item) return;
+      let node;
+      if (item.kind === "video") {
+        node = document.createElement("video");
+        node.src = item.url;
+        node.controls = true;
+        node.preload = "metadata";
+        node.playsInline = true;
+      } else {
+        node = document.createElement("img");
+        node.src = item.url;
+        node.alt = item.name;
+      }
+      lightboxStage.append(node);
+      lightboxCaption.textContent = `${item.name} · ${viewerIndex + 1} / ${mediaItems.length}`;
+      const single = mediaItems.length <= 1;
+      lightboxPrev.hidden = single;
+      lightboxNext.hidden = single;
+    }
+
+    function openViewer(index, opener) {
+      if (!mediaItems.length) return;
+      viewerIndex = index;
+      viewerOpener = opener || null;
+      renderStage();
+      lightbox.hidden = false;
+      document.addEventListener("keydown", onViewerKey);
+      lightboxClose.focus();
+    }
+
+    function closeViewer() {
+      pauseStageVideo();
+      lightbox.hidden = true;
+      lightboxStage.replaceChildren();
+      document.removeEventListener("keydown", onViewerKey);
+      if (viewerOpener && document.contains(viewerOpener)) viewerOpener.focus();
+      viewerOpener = null;
+    }
+
+    function step(delta) {
+      if (mediaItems.length <= 1) return;
+      viewerIndex = (viewerIndex + delta + mediaItems.length) % mediaItems.length;
+      renderStage();
+    }
+
+    function onViewerKey(event) {
+      if (event.key === "ArrowRight") { event.preventDefault(); step(1); }
+      else if (event.key === "ArrowLeft") { event.preventDefault(); step(-1); }
+      else if (event.key === "Escape") { event.preventDefault(); closeViewer(); }
+    }
+
+    lightboxPrev.addEventListener("click", () => step(-1));
+    lightboxNext.addEventListener("click", () => step(1));
+    lightboxClose.addEventListener("click", closeViewer);
+    lightbox.addEventListener("click", (event) => {
+      if (event.target === lightbox) closeViewer();
+    });
+
+    function addFigure(item, mediaIndex) {
+      const figure = document.createElement("figure");
+      figure.setAttribute("role", "button");
+      figure.setAttribute("tabindex", "0");
+      figure.setAttribute("aria-label", `Open ${item.name}`);
+      const node = document.createElement(item.kind === "video" ? "video" : "img");
+      node.src = item.url;
+      node.setAttribute("loading", "lazy");
+      if (item.kind === "video") {
+        node.preload = "metadata";
+        node.muted = true;
+        node.playsInline = true;
+      } else {
+        node.alt = item.name;
+      }
+      const caption = document.createElement("figcaption");
+      caption.textContent = item.name;
+      figure.append(node, caption);
+      const open = () => openViewer(mediaIndex, figure);
+      figure.addEventListener("click", open);
+      figure.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
+      });
+      gallery.append(figure);
+    }
+
+    function addOther(item) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.textContent = item.name;
+      link.setAttribute("download", item.name);
+      const size = document.createElement("span");
+      size.className = "size";
+      size.textContent = fmtBytes(item.size);
+      li.append(link, size);
+      otherFiles.append(li);
+    }
+
+    function showReady(state) {
+      const order = { image: 0, video: 1, other: 2 };
+      const files = [...state.files].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
+      const total = files.reduce((sum, f) => sum + (f.size || 0), 0);
+      jobName.textContent = state.name || "Downloaded file";
+      jobMeta.textContent = `${files.length} file${files.length === 1 ? "" : "s"} · ${fmtBytes(total)}`;
+      clearResult();
+      clearButton.hidden = false;
+      result.hidden = false;
+
+      mediaItems = [];
+      for (const item of files) {
+        if (item.kind === "image" || item.kind === "video") {
+          addFigure(item, mediaItems.length);
+          mediaItems.push({ url: item.url, name: item.name, kind: item.kind });
+        } else {
+          addOther(item);
+        }
+      }
+      gallery.hidden = gallery.childElementCount === 0;
+    }
+
+    function showBypass(state) {
+      clearResult();
+      bypassResult.hidden = false;
+      bypassLink.textContent = state.destination;
+      bypassLink.href = state.destination;
+    }
+
+    function render(state) {
+      progress.hidden = true;
+      if (state.phase !== "needs_password") passwordForm.hidden = true;
+
+      if (currentKind === "bypass") {
+        if (state.phase === "ready") {
+          setStatus(state.message || "Resolved.", "success");
+          showBypass(state);
+        } else if (state.phase === "error") {
+          setStatus(`Could not resolve: ${state.error || state.message}`, "error");
+          clearResult();
+          setBusy(false);
+        } else {
+          setStatus(state.message || "Resolving…");
+        }
         return;
       }
 
-      setBusy(true);
+      if (state.phase === "downloading") {
+        const total = state.total || 0;
+        const pct = total > 0 ? Math.min(100, (state.downloaded / total) * 100) : 0;
+        progress.hidden = false;
+        progressBar.style.width = `${pct}%`;
+        setStatus(
+          `Downloading… ${fmtBytes(state.downloaded)} of ${total ? fmtBytes(total) : "?"} (${pct.toFixed(0)}%)`
+        );
+      } else if (state.phase === "ready") {
+        setStatus(`Ready — ${state.files.length} file(s) staged on the temporary server.`, "success");
+        showReady(state);
+      } else if (state.phase === "error") {
+        setStatus(`Could not stage the file: ${state.error || state.message}`, "error");
+        clearResult();
+        setBusy(false);
+      } else if (state.phase === "needs_password") {
+        passwordForm.hidden = false;
+        setStatus(state.message || "This archive needs a password.");
+        if (document.activeElement !== passwordInput) passwordInput.focus();
+      } else {
+        setStatus(state.message || "Working…");
+      }
+    }
 
-      const startTs = Date.now();
-      let detail = "Starting…";
-      const ticker = window.setInterval(() => {
-        const secs = Math.floor((Date.now() - startTs) / 1000);
-        setStatus(`Working… ${secs}s · ${detail}`);
-      }, 400);
-      setStatus(`Working… 0s · ${detail}`);
-
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 165000);
-
-      const handleEvent = (evt, acc) => {
-        if (evt.type === "progress") {
-          if (evt.message) detail = prettifyProgress(evt.message);
-        } else if (evt.type === "done") {
-          acc.result = evt;
-        } else if (evt.type === "error") {
-          acc.error = evt.error || "The resolver failed.";
-        }
-      };
-
+    async function poll(id) {
+      clearTimeout(pollTimer);
+      let state;
       try {
-        const response = await fetch(API, {
+        const response = await fetch(`/api/jobs/${encodeURIComponent(id)}`);
+        if (response.status === 404) {
+          setStatus("That job is gone or expired. Paste the link again.");
+          forgetJob();
+          return;
+        }
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        state = await response.json();
+      } catch (error) {
+        setStatus(`Lost contact with the server (${error.message}). Retrying…`, "error");
+        pollTimer = setTimeout(() => poll(id), 1500);
+        return;
+      }
+      render(state);
+      if (state.phase === "ready" || state.phase === "error") {
+        setBusy(false);
+        return;
+      }
+      pollTimer = setTimeout(() => poll(id), 800);
+    }
+
+    async function startJob(url, kind) {
+      currentKind = kind;
+      clearTimeout(pollTimer);
+      clearResult();
+      setBusy(true);
+      setStatus(kind === "bypass" ? "Sending the link to resolve…" : "Sending the link to the server…");
+      const endpoint = kind === "bypass" ? "/api/bypass" : "/api/jobs";
+      try {
+        const response = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url }),
-          signal: controller.signal
         });
-
-        if (!response.body) {
-          throw new Error(`The helper returned HTTP ${response.status}.`);
-        }
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        const acc = { result: null, error: null };
-        let buffer = "";
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          let newlineIndex;
-          while ((newlineIndex = buffer.indexOf("\n")) >= 0) {
-            const chunk = buffer.slice(0, newlineIndex).trim();
-            buffer = buffer.slice(newlineIndex + 1);
-            if (!chunk) continue;
-            try {
-              handleEvent(JSON.parse(chunk), acc);
-            } catch (error) {
-              /* ignore a partial or malformed line */
-            }
-          }
-        }
-        const tail = buffer.trim();
-        if (tail) {
-          try { handleEvent(JSON.parse(tail), acc); } catch (error) {}
-        }
-
-        window.clearInterval(ticker);
-
-        if (acc.error) throw new Error(acc.error);
-        if (!acc.result) throw new Error("The helper did not return a destination.");
-
-        lastDestination = acc.result.destination;
-        destinationLink.href = acc.result.destination;
-        destinationLink.textContent = acc.result.destination;
-        const elapsed = Number.isFinite(acc.result.elapsed) ? `${acc.result.elapsed.toFixed(1)}s` : "";
-        resultMeta.textContent = [elapsed && `Resolved in ${elapsed}`, acc.result.message].filter(Boolean).join(" · ");
-        result.hidden = false;
-        setStatus("Done. The final destination is shown below.", "success");
-        result.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        currentId = data.id;
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ id: currentId, kind }));
+        render(data);
+        poll(currentId);
       } catch (error) {
-        window.clearInterval(ticker);
-        if (error.name === "AbortError") {
-          setStatus("The resolver timed out. Try again.", "error");
-        } else {
-          setStatus(`Could not resolve the link: ${error.message}`, "error");
-        }
-        if (location.protocol === "file:") serverHelp.hidden = false;
-      } finally {
-        window.clearInterval(ticker);
-        window.clearTimeout(timeout);
+        setStatus(`Could not start: ${error.message}`, "error");
         setBusy(false);
       }
-    });
+    }
 
-    copyButton.addEventListener("click", async () => {
-      if (!lastDestination) return;
-      let copied = false;
-
-      try {
-        await navigator.clipboard.writeText(lastDestination);
-        copied = true;
-      } catch (error) {
-        const textArea = document.createElement("textarea");
-        textArea.value = lastDestination;
-        textArea.setAttribute("readonly", "");
-        textArea.style.position = "fixed";
-        textArea.style.opacity = "0";
-        document.body.appendChild(textArea);
-        textArea.select();
+    function handleSubmit(input, kind) {
+      return (event) => {
+        event.preventDefault();
+        let url;
         try {
-          copied = document.execCommand("copy");
-        } catch (fallbackError) {
-          copied = false;
+          url = normalizeUrl(input.value);
+        } catch (error) {
+          setStatus(error.message, "error");
+          return;
         }
-        textArea.remove();
-      }
+        startJob(url, kind);
+      };
+    }
 
-      window.clearTimeout(copyResetTimer);
-      copyButton.textContent = copied ? "Copied" : "Copy failed";
-      copyResetTimer = window.setTimeout(() => {
-        copyButton.textContent = "Copy link";
-      }, 2000);
+    bypassForm.addEventListener("submit", handleSubmit(bypassInput, "bypass"));
+    downloadForm.addEventListener("submit", handleSubmit(downloadInput, "download"));
+
+    /* ---- Video tab: pull video links out of pasted HTML ---- */
+    function extractVideoUrls(html, base) {
+      const found = new Map();  // absolute url -> name
+      const add = (raw) => {
+        if (!raw) return;
+        let u;
+        try { u = base ? new URL(raw, base) : new URL(raw); }
+        catch (_) { return; }  // relative with no base, or invalid
+        if (u.protocol !== "http:" && u.protocol !== "https:") return;
+        if (!found.has(u.href)) {
+          const name = decodeURIComponent((u.pathname.split("/").pop() || "")) || "video";
+          found.set(u.href, name);
+        }
+      };
+      let doc = null;
+      try { doc = new DOMParser().parseFromString(html, "text/html"); } catch (_) {}
+      if (doc) {
+        doc.querySelectorAll("video[src]").forEach((v) => add(v.getAttribute("src")));
+        doc.querySelectorAll("source[src]").forEach((s) => add(s.getAttribute("src")));
+        doc.querySelectorAll(
+          'meta[property="og:video"],meta[property="og:video:url"],' +
+          'meta[property="og:video:secure_url"],meta[name="twitter:player:stream"]'
+        ).forEach((m) => add(m.getAttribute("content")));
+      }
+      // Raw scan for media URLs anywhere (scripts, JSON, attributes).
+      const re = /https?:\/\/[^\s"'<>\\)]+?\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:\?[^\s"'<>\\)]*)?/gi;
+      let m;
+      while ((m = re.exec(html)) !== null) add(m[0]);
+      return [...found.entries()].map(([url, name]) => ({ url, name, kind: "video" }));
+    }
+
+    function addFoundLink(item) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.textContent = item.name;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      li.append(link);
+      otherFiles.append(li);
+    }
+
+    function showFoundVideos(items) {
+      currentKind = "video";
+      clearTimeout(pollTimer);
+      clearResult();
+      if (!items.length) {
+        setStatus("No video links found in that HTML.", "error");
+        return;
+      }
+      setStatus(`Found ${items.length} video link${items.length === 1 ? "" : "s"}.`, "success");
+      jobName.textContent = "Videos found";
+      jobMeta.textContent =
+        `${items.length} link${items.length === 1 ? "" : "s"} · played directly in your browser`;
+      clearButton.hidden = true;
+      result.hidden = false;
+      mediaItems = [];
+      for (const item of items) {
+        addFigure(item, mediaItems.length);
+        mediaItems.push(item);
+        addFoundLink(item);
+      }
+      gallery.hidden = false;
+    }
+
+    videoForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const html = videoHtml.value;
+      if (!html.trim()) {
+        setStatus("Paste the page HTML (or load an .html file) first.", "error");
+        return;
+      }
+      let base = "";
+      if (videoBase.value.trim()) {
+        try { base = normalizeUrl(videoBase.value); } catch (_) { base = ""; }
+      }
+      showFoundVideos(extractVideoUrls(html, base));
     });
+
+    videoFile.addEventListener("change", () => {
+      const file = videoFile.files && videoFile.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        videoHtml.value = String(reader.result || "");
+        setStatus(`Loaded ${file.name}. Click “Find videos”.`);
+      };
+      reader.onerror = () => setStatus("Could not read that file.", "error");
+      reader.readAsText(file);
+    });
+
+    bypassCopy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(bypassLink.href);
+        bypassCopy.textContent = "Copied";
+        setTimeout(() => { bypassCopy.textContent = "Copy link"; }, 1500);
+      } catch (_) { /* clipboard may be unavailable */ }
+    });
+
+    bypassDownloadBtn.addEventListener("click", () => {
+      const url = bypassLink.href;
+      selectTab("download");
+      downloadInput.value = url;
+      startJob(url, "download");
+    });
+
+    passwordForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!currentId) return;
+      const password = passwordInput.value;
+      if (!password) {
+        setStatus("Enter the archive password.", "error");
+        return;
+      }
+      unlockButton.disabled = true;
+      setStatus("Checking the password…");
+      try {
+        const response = await fetch(
+          `/api/jobs/${encodeURIComponent(currentId)}/password`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password }),
+          }
+        );
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        passwordForm.hidden = true;
+        passwordInput.value = "";
+        pollTimer = setTimeout(() => poll(currentId), 300);
+      } catch (error) {
+        setStatus(error.message, "error");
+      } finally {
+        unlockButton.disabled = false;
+      }
+    });
+
+    clearButton.addEventListener("click", async () => {
+      if (!currentId) return;
+      try {
+        await fetch(`/api/jobs/${encodeURIComponent(currentId)}`, { method: "DELETE" });
+      } catch (error) { /* the job may already be gone */ }
+      forgetJob();
+      setStatus("Deleted from the temporary server.");
+    });
+
+    // Default tab, and resume a job if one is in flight.
+    selectTab("download");
+    if (currentId) {
+      if (currentKind === "bypass") selectTab("bypass");
+      setBusy(true);
+      setStatus("Resuming the last job…");
+      poll(currentId);
+    }
   </script>
 </body>
 </html>
