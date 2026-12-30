@@ -286,12 +286,22 @@ def _run_single(job, info):
     _download(info["download_url"], download_path, job)
 
     if is_archive(download_path):
-        job.set(phase="extracting", message="Unpacking the archive on the server…")
+        job.set(phase="extracting", message="Reading the archive…")
         files_dir = job.dir / "files"
         password = None
+
+        def on_extract_start():
+            # Fires once the password is accepted (or none is needed) and the
+            # real unpack begins, so the status stops saying "checking".
+            if password:
+                job.set(phase="extracting", message="Password accepted — unpacking…")
+            else:
+                job.set(phase="extracting", message="Unpacking the archive…")
+
         while True:
             try:
-                safe_extract(download_path, files_dir, password=password)
+                safe_extract(download_path, files_dir, password=password,
+                             on_extract_start=on_extract_start)
                 break
             except PasswordRequired as exc:
                 password = _await_password(job, exc)

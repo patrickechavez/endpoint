@@ -131,6 +131,18 @@ class ArchiveSafetyTests(unittest.TestCase):
         archive_safe.safe_extract(archive, out, password="secret123")
         self.assertTrue((out / "cover.png").exists())
 
+    @unittest.skipUnless(shutil.which("zip"), "zip command not available")
+    def test_password_precheck_single_entry(self):
+        src = self.tmp / "cover.png"
+        src.write_bytes(PNG)
+        archive = self.tmp / "enc.zip"
+        subprocess.run(
+            ["zip", "-q", "-j", "-P", "secret123", str(archive), str(src)],
+            check=True,
+        )
+        self.assertFalse(archive_safe._verify_password(str(archive), "cover.png", "wrong"))
+        self.assertTrue(archive_safe._verify_password(str(archive), "cover.png", "secret123"))
+
     def test_kind_classification(self):
         self.assertEqual(endpoint_jobs._kind_for("a/b.JPG"), "image")
         self.assertEqual(endpoint_jobs._kind_for("clip.mp4"), "video")

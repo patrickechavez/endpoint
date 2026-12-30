@@ -129,11 +129,61 @@ def _check_entries(names, detailed):
     return len(names), total
 
 
-def safe_extract(archive, dest_dir, password=None):
+def _smallest_file(names, detailed):
+    """Return the name of the smallest regular-file entry, for a quick password
+    probe, or None if there is no plain file to test against."""
+    lines = [line for line in detailed.splitlines() if line.strip()]
+    if len(lines) != len(names):
+        return None
+    best, best_size = None, None
+    for name, line in zip(names, lines):
+        if not line or line[0] != "-":
+            continue
+        parts = line.split(None, 8)
+        if len(parts) < 9:
+            continue
+        try:
+            size = int(parts[4])
+        except ValueError:
+            continue
+        if best is None or size < best_size:
+            best, best_size = name, size
+    return best
+
+
+def _verify_password(archive, member, password):
+    """Decrypt a single entry to test ``password`` cheaply. Returns False only
+    when bsdtar rejects it as a password/encryption error; other failures
+    return True so the full extract can surface them."""
+    try:
+        result = subprocess.run(
+            ["bsdtar", "-xOf", str(archive), "--passphrase", password, "--", member],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=EXTRACT_TIMEOUT,
+        )
+    except FileNotFoundError:
+        raise ArchiveError("bsdtar is not installed on this server.")
+    except subprocess.TimeoutExpired:
+        raise ArchiveError("Archive processing timed out.")
+    if result.returncode != 0:
+        lowered = (result.stderr or "").lower()
+        if "passphrase" in lowered or "password" in lowered or "encrypted" in lowered:
+            return False
+    return True
+
+
+def safe_extract(archive, dest_dir, password=None, on_extract_start=None):
     """Unpack ``archive`` into ``dest_dir``; returns (entry_count, bytes).
 
     Raises PasswordRequired if the archive is encrypted and no password was
-    given, and WrongPassword if the given password is rejected.
+    given, and WrongPassword if the given password is rejected. A wrong password
+    is caught by a fast single-entry probe before the full unpack. ``on_extract_start``,
+    if given, is called once the password is accepted and the real extraction is
+    about to begin (so callers can update status from "checking" to "unpacking").
     """
     archive = str(archive)
     dest_dir = Path(dest_dir)
@@ -157,6 +207,17 @@ def safe_extract(archive, dest_dir, password=None):
         raise WrongPassword("The archive password is empty.")
     if password is None and _zip_is_encrypted(archive):
         raise PasswordRequired("This archive is password-protected. Enter its password.")
+
+    # Fast check: decrypt the single smallest entry before committing to the full
+    # unpack, so a wrong password is rejected in about one small file's time.
+    if password is not None:
+        probe = _smallest_file(names, detailed.stdout)
+        if probe is not None and not _verify_password(archive, probe, password):
+            _reset_dir(dest_dir)
+            raise WrongPassword("Wrong password — try again.")
+
+    if on_extract_start is not None:
+        on_extract_start()
 
     command = ["bsdtar", "-xf", archive, "-C", str(dest_dir),
                "--no-same-owner", "--no-same-permissions"]
