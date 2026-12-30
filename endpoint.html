@@ -165,6 +165,29 @@
     .bypass-body.error { color: var(--danger); }
     .other-list li.failed span:first-child { color: var(--danger); overflow-wrap: anywhere; }
 
+    .subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .subtab {
+      appearance: none;
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 6px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #1b1825;
+      color: var(--muted);
+      font: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .subtab:hover { color: var(--text); }
+    .subtab[aria-selected="true"] { color: #1a0f07; background: linear-gradient(180deg, #ffb37e, #ff9050); border-color: transparent; }
+    .subtab.failed { color: var(--danger); }
+    .subtab.failed[aria-selected="true"] { color: #1a0f07; background: var(--danger); }
+    .result-msg { margin: 0 0 12px; color: var(--danger); font-size: 0.88rem; overflow-wrap: anywhere; }
+
     .button {
       display: inline-flex;
       align-items: center;
@@ -495,7 +518,7 @@
       <div id="bypass-list"></div>
     </section>
 
-    <!-- Download / Gofile result -->
+    <!-- Download result -->
     <section class="card result" id="result" aria-live="polite" hidden>
       <div class="result-head">
         <div>
@@ -505,6 +528,8 @@
         </div>
         <button class="button secondary" id="clear-button" type="button">Delete from server</button>
       </div>
+      <div class="subtabs" id="dl-subtabs" role="tablist" aria-label="Downloaded links"></div>
+      <p class="result-msg" id="result-msg" hidden></p>
       <div class="gallery" id="gallery"></div>
       <ul class="other-list" id="other-files"></ul>
     </section>
@@ -563,10 +588,14 @@
 
     const bypassResult = document.getElementById("bypass-result");
     const bypassList = document.getElementById("bypass-list");
+    const dlSubtabs = document.getElementById("dl-subtabs");
+    const resultMsg = document.getElementById("result-msg");
 
     let currentKind = "download";
-    let activeJobId = "";   // the download job currently being processed (for its password)
-    let batchJobIds = [];   // every job id in the current download batch (for cleanup)
+    let activeJobId = "";        // the download job currently being processed (for its password)
+    let batchJobIds = [];        // every job id in the current download batch (for cleanup)
+    let downloadResults = [];    // one entry per link: {url, name, files} or {url, failed, error}
+    let activeResultIndex = -1;  // which per-link sub-tab is shown
 
     const fmtBytes = (n) => {
       if (!Number.isFinite(n) || n <= 0) return "0 B";
@@ -886,15 +915,58 @@
       clearButton.hidden = false;
       jobName.textContent = "Downloads";
       jobMeta.textContent = "";
+      dlSubtabs.replaceChildren();
+      gallery.replaceChildren();
       gallery.hidden = true;
+      otherFiles.replaceChildren();
+      resultMsg.hidden = true;
       mediaItems = [];
       batchJobIds = [];
+      downloadResults = [];
+      activeResultIndex = -1;
     }
 
-    function appendReady(state) {
-      // Append one finished job's media/files to the shared gallery + carousel.
+    function shortName(entry) {
+      if (entry.name) return entry.name;
+      try {
+        const last = new URL(entry.url).pathname.split("/").filter(Boolean).pop();
+        return last || entry.url;
+      } catch (_) { return entry.url; }
+    }
+
+    // One sub-tab per downloaded link; the first to land is shown automatically.
+    function addResult(entry) {
+      const index = downloadResults.length;
+      downloadResults.push(entry);
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "subtab" + (entry.failed ? " failed" : "");
+      tab.setAttribute("role", "tab");
+      tab.title = entry.url;
+      tab.textContent = (entry.failed ? "⚠ " : "") + shortName(entry);
+      tab.addEventListener("click", () => selectResult(index));
+      dlSubtabs.append(tab);
+      if (activeResultIndex === -1) selectResult(index);
+    }
+
+    function selectResult(index) {
+      activeResultIndex = index;
+      [...dlSubtabs.children].forEach((b, i) => b.setAttribute("aria-selected", String(i === index)));
+      const entry = downloadResults[index];
+      gallery.replaceChildren();
+      otherFiles.replaceChildren();
+      resultMsg.hidden = true;
+      mediaItems = [];  // the carousel navigates within the selected link's media
+      if (!entry) return;
+      if (entry.failed) {
+        gallery.hidden = true;
+        resultMsg.hidden = false;
+        resultMsg.textContent = `Could not download this link: ${entry.error || "failed"}`;
+        jobMeta.textContent = entry.url;
+        return;
+      }
       const order = { image: 0, video: 1, other: 2 };
-      const files = [...(state.files || [])].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
+      const files = [...(entry.files || [])].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
       for (const item of files) {
         if (item.kind === "image" || item.kind === "video") {
           addFigure(item, mediaItems.length);
@@ -903,19 +975,10 @@
           addOther(item);
         }
       }
-      if (gallery.childElementCount) gallery.hidden = false;
-    }
-
-    function addFailed(url, reason) {
-      const li = document.createElement("li");
-      li.className = "failed";
-      const name = document.createElement("span");
-      name.textContent = url;
-      const err = document.createElement("span");
-      err.className = "size";
-      err.textContent = reason || "failed";
-      li.append(name, err);
-      otherFiles.append(li);
+      gallery.hidden = gallery.childElementCount === 0;
+      const totalBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
+      jobMeta.textContent =
+        `${shortName(entry)} · ${files.length} file${files.length === 1 ? "" : "s"} · ${fmtBytes(totalBytes)}`;
     }
 
     function renderActive(state) {
@@ -983,10 +1046,13 @@
         activeJobId = "";
         progress.hidden = true;
         passwordForm.hidden = true;
-        if (state.phase === "ready") { appendReady(state); done++; }
-        else { failed++; addFailed(urls[i], state.error || state.message); }
-        jobMeta.textContent =
-          `${done} ready${failed ? `, ${failed} failed` : ""} of ${urls.length} · ${mediaItems.length} media`;
+        if (state.phase === "ready") {
+          addResult({ url: urls[i], name: state.name, files: state.files || [] });
+          done++;
+        } else {
+          addResult({ url: urls[i], failed: true, error: state.error || state.message });
+          failed++;
+        }
       }
       setStatus(`Done — ${done} ready${failed ? `, ${failed} failed` : ""} of ${urls.length}.`,
                 done ? "success" : "error");
