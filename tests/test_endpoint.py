@@ -286,6 +286,31 @@ class JobFlowTests(unittest.TestCase):
             self.assertTrue(any(f["name"] == "cover.png" for f in snapshot["files"]))
             endpoint_jobs.delete_job(job.id)
 
+    def test_queued_passwords_are_not_lost(self):
+        # Regression: a wrong then correct password submitted back-to-back (before
+        # the worker re-prompts) must both be delivered in order — the old Event
+        # flow could discard one, forcing the user to re-send ("spam") the right one.
+        if not _FixtureHandler.enc_zip_bytes:
+            self.skipTest("zip command not available")
+        resolved = {
+            "download_url": self.enc_download_url,
+            "filename": "enc.zip",
+            "size": len(_FixtureHandler.enc_zip_bytes),
+            "quick_key": "enc",
+        }
+        with mock.patch.object(endpoint_jobs.mediafire, "resolve", return_value=resolved):
+            job = endpoint_jobs.create_job(
+                "https://www.mediafire.com/file/enc/enc.zip/file"
+            )
+            snapshot = self._wait_for(job, ("needs_password", "error", "ready"))
+            self.assertEqual(snapshot["phase"], "needs_password", snapshot.get("error"))
+            self.assertTrue(endpoint_jobs.submit_password(job.id, "wrong"))
+            self.assertTrue(endpoint_jobs.submit_password(job.id, "secret123"))
+            snapshot = self._wait_for(job, ("ready", "error"))
+            self.assertEqual(snapshot["phase"], "ready", snapshot.get("error"))
+            self.assertTrue(any(f["name"] == "cover.png" for f in snapshot["files"]))
+            endpoint_jobs.delete_job(job.id)
+
 
 class SsrfGuardTests(unittest.TestCase):
     def setUp(self):

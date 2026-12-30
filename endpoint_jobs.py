@@ -10,6 +10,7 @@ Jobs expire after ENDPOINT_TTL_SECONDS and are removed from disk.
 """
 
 import os
+import queue
 import re
 import secrets
 import shutil
@@ -93,9 +94,8 @@ class Job:
         self.files = []
         self.archive_name = ""
         self.destination = ""
-        self.password = None
         self.password_attempts = 0
-        self.password_event = threading.Event()
+        self.password_queue = queue.Queue()
 
     def set(self, **fields):
         with self.lock:
@@ -264,6 +264,18 @@ def _resolve_info(job, host):
     }
 
 
+def _await_password(job, exc):
+    """Block until the user submits the next password, delivered via the job's
+    queue. A queue (rather than an Event + shared field) delivers each submitted
+    password exactly once and never discards one to a clear()/set() race — that
+    race was why a correct password used to be rejected until it was re-sent."""
+    job.set(phase="needs_password", message=str(exc), error=None)
+    try:
+        return job.password_queue.get(timeout=PASSWORD_WAIT_SECONDS)
+    except queue.Empty:
+        raise ArchiveError("Timed out waiting for the archive password.")
+
+
 def _run_single(job, info):
     job.set(name=info.get("filename") or "download")
     if info.get("size"):
@@ -281,24 +293,15 @@ def _run_single(job, info):
             try:
                 safe_extract(download_path, files_dir, password=password)
                 break
+            except PasswordRequired as exc:
+                password = _await_password(job, exc)
             except WrongPassword as exc:
                 job.password_attempts += 1
                 if job.password_attempts >= MAX_PASSWORD_ATTEMPTS:
                     raise ArchiveError("Too many wrong passwords — giving up.")
-                job.password_event.clear()
-                job.set(phase="needs_password", message=str(exc), error=None)
-                if not job.password_event.wait(PASSWORD_WAIT_SECONDS):
-                    raise ArchiveError("Timed out waiting for the archive password.")
-                password = job.password
-            except PasswordRequired as exc:
-                job.password_event.clear()
-                job.set(phase="needs_password", message=str(exc), error=None)
-                if not job.password_event.wait(PASSWORD_WAIT_SECONDS):
-                    raise ArchiveError("Timed out waiting for the archive password.")
-                password = job.password
+                password = _await_password(job, exc)
+            job.set(phase="extracting", message="Checking the password…")
 
-        job.password = None
-        job.set(phase="extracting", message="Password accepted. Unpacking…")
         files = _build_manifest(files_dir)
         if not files:
             raise ArchiveError("The archive unpacked to an empty folder.")
@@ -411,15 +414,15 @@ def get_job(job_id):
 
 
 def submit_password(job_id, password):
-    """Hand an archive password to a job that is waiting for one."""
+    """Hand an archive password to a job. Queued so no submission is lost even
+    if it arrives while the worker is mid-extraction rather than waiting."""
     job = get_job(job_id)
     if job is None:
         return None
     with job.lock:
-        if job.phase != "needs_password":
+        if job.phase not in ("needs_password", "extracting"):
             return False
-        job.password = password
-        job.password_event.set()
+    job.password_queue.put(password)
     return True
 
 
