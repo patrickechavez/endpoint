@@ -259,6 +259,20 @@
 
     figure img { height: auto; }
 
+    figure.is-video { position: relative; }
+    figure.is-video::after {
+      content: "▶";
+      position: absolute;
+      top: calc(50% - 15px);
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 1.7rem;
+      color: rgba(255, 255, 255, 0.9);
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+      pointer-events: none;
+    }
+    figure.is-video video { min-height: 120px; }
+
     figcaption {
       padding: 8px 10px;
       color: var(--muted);
@@ -636,9 +650,71 @@
     let viewerIndex = 0;
     let viewerOpener = null;
 
+    // HLS (.m3u8) needs hls.js in Firefox/Chrome; Safari plays it natively.
+    let currentHls = null;
+    let hlsLoading = null;
+    const isHls = (url) => /\.m3u8(?:[?#]|$)/i.test(url);
+
+    function loadHlsLib() {
+      if (window.Hls) return Promise.resolve(window.Hls);
+      if (hlsLoading) return hlsLoading;
+      hlsLoading = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js";
+        s.onload = () => resolve(window.Hls);
+        s.onerror = () => { hlsLoading = null; reject(new Error("hls.js blocked")); };
+        document.head.append(s);
+      });
+      return hlsLoading;
+    }
+
+    function destroyHls() {
+      if (currentHls) { try { currentHls.destroy(); } catch (_) {} currentHls = null; }
+    }
+
+    function setCaption(suffix) {
+      const item = mediaItems[viewerIndex];
+      if (!item) return;
+      lightboxCaption.textContent =
+        `${item.name} · ${viewerIndex + 1} / ${mediaItems.length}${suffix || ""}`;
+    }
+
+    function attachVideoSource(video, url) {
+      if (!isHls(url)) { video.src = url; return; }
+      // Prefer hls.js where it works (Firefox/Chrome); fall back to native HLS
+      // only on Safari/iOS, where hls.js is not supported.
+      loadHlsLib().then((Hls) => {
+        if (Hls && Hls.isSupported()) {
+          destroyHls();
+          currentHls = new Hls({ enableWorker: true });
+          currentHls.on(Hls.Events.ERROR, (_e, data) => {
+            if (data && data.fatal) {
+              setCaption(" — stream blocked (CORS or token-protected host)");
+            }
+          });
+          currentHls.loadSource(url);
+          currentHls.attachMedia(video);
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.src = url;  // Safari / iOS native HLS
+        } else {
+          setCaption(" — this browser can't play HLS");
+          video.src = url;
+        }
+      }).catch(() => {
+        // hls.js could not load (offline/blocked): try native as a last resort.
+        if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.src = url;
+        } else {
+          setCaption(" — couldn't load the HLS player (needs network for hls.js)");
+          video.src = url;
+        }
+      });
+    }
+
     function pauseStageVideo() {
       const video = lightboxStage.querySelector("video");
       if (video) { try { video.pause(); } catch (_) {} }
+      destroyHls();
     }
 
     function renderStage() {
@@ -649,10 +725,10 @@
       let node;
       if (item.kind === "video") {
         node = document.createElement("video");
-        node.src = item.url;
         node.controls = true;
         node.preload = "metadata";
         node.playsInline = true;
+        attachVideoSource(node, item.url);
       } else {
         node = document.createElement("img");
         node.src = item.url;
@@ -708,14 +784,19 @@
       figure.setAttribute("role", "button");
       figure.setAttribute("tabindex", "0");
       figure.setAttribute("aria-label", `Open ${item.name}`);
-      const node = document.createElement(item.kind === "video" ? "video" : "img");
-      node.src = item.url;
+      const isVideo = item.kind === "video";
+      const node = document.createElement(isVideo ? "video" : "img");
       node.setAttribute("loading", "lazy");
-      if (item.kind === "video") {
+      if (isVideo) {
+        figure.classList.add("is-video");
         node.preload = "metadata";
         node.muted = true;
         node.playsInline = true;
+        // An HLS thumbnail can't render without hls.js; leave it blank (the
+        // play badge still marks it) and only load it in the full player.
+        if (!isHls(item.url)) node.src = item.url;
       } else {
+        node.src = item.url;
         node.alt = item.name;
       }
       const caption = document.createElement("figcaption");
@@ -885,14 +966,23 @@
       const found = new Map();  // absolute url -> name
       const add = (raw) => {
         if (!raw) return;
+        // Skip unresolved JS template literals (e.g. https://x/${code}.mp4).
+        if (raw.includes("${") || raw.includes("{{") || raw.includes("`")) return;
         let u;
         try { u = base ? new URL(raw, base) : new URL(raw); }
         catch (_) { return; }  // relative with no base, or invalid
         if (u.protocol !== "http:" && u.protocol !== "https:") return;
-        if (!found.has(u.href)) {
-          const name = decodeURIComponent((u.pathname.split("/").pop() || "")) || "video";
-          found.set(u.href, name);
+        if (u.href.includes("%7B") || u.href.includes("%24%7B")) return;  // encoded template
+        if (found.has(u.href)) return;
+        const segs = u.pathname.split("/").filter(Boolean);
+        const last = decodeURIComponent(segs[segs.length - 1] || "");
+        let name = last || u.hostname;
+        // Generic playlist/file names repeat a lot; prefix a parent segment so
+        // several "master.m3u8" entries are tellable apart.
+        if (segs.length >= 2 && /^(master|index|playlist|video|stream|hls)\.(m3u8|mpd|mp4|webm)$/i.test(last)) {
+          name = decodeURIComponent(segs[segs.length - 2]) + "/" + last;
         }
+        found.set(u.href, name);
       };
       let doc = null;
       try { doc = new DOMParser().parseFromString(html, "text/html"); } catch (_) {}
