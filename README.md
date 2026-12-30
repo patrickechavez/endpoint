@@ -21,12 +21,14 @@ nothing is downloaded to your own machine.
   streamed to the server, archives are unpacked, and media is shown. MediaFire
   and Pixeldrain *page* links are resolved to a direct link for you.
 - **Video** — paste a page's **HTML** (or load an `.html` file); Endpoint
-  extracts the video links it finds and plays them in your browser. Runs
-  entirely client-side — no server fetch — so it works for pages only your
-  browser can reach. It reads `<video>`/`<source>` tags, `og:video` /
-  `twitter:player` meta, and direct `.mp4`/`.webm`/`.m4v`/`.mov`/`.m3u8` URLs
-  in the HTML. (It does not run JavaScript, so paste the already-rendered
-  HTML; HLS `.m3u8` plays in Safari only.)
+  lists **every http(s) URL** it finds (DOM attributes + a raw scan), marks the
+  video links playable, and plays them in your browser — hls.js handles HLS
+  (`.m3u8`) in Firefox/Chrome, native in Safari; plain `<video>` handles
+  `.mp4`/`.webm`/`.mov`. A ▶ Play button on any link lets you try it as a
+  video even when it has no file extension. Runs entirely client-side (no
+  server fetch), so it works for pages only your browser can reach; it does
+  not run JavaScript, so paste the already-rendered HTML. Playback can still
+  fail on hotlink/token-protected hosts.
 
 Supported hosts for the Download tab:
 

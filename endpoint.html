@@ -289,15 +289,16 @@
     .other-list li {
       display: flex;
       gap: 10px;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
       padding: 8px 0;
       border-top: 1px dashed var(--line);
       font-size: 0.85rem;
     }
 
-    .other-list a { color: var(--accent-soft); overflow-wrap: anywhere; }
+    .other-list a { color: var(--accent-soft); overflow-wrap: anywhere; min-width: 0; }
     .other-list .size { color: var(--muted); white-space: nowrap; font-size: 0.78rem; }
+    .other-list .button { flex: 0 0 auto; height: 30px; padding: 0 11px; font-size: 0.78rem; }
 
     .bypass-result { margin-top: 20px; }
     .bypass-result .link-box {
@@ -461,9 +462,9 @@
           <input id="video-file" type="file" accept=".html,.htm,text/html">
         </div>
         <p class="hint">
-          Reads &lt;video&gt;/&lt;source&gt; tags, og:video / twitter:player tags, and direct
-          .mp4/.webm/.m4v/.mov/.m3u8 URLs in the HTML, then plays them here in your browser.
-          HLS (.m3u8) plays in Safari only.
+          Lists every http(s) link in the HTML. Video links (.mp4/.webm/.mov/.m3u8…)
+          play here, and <strong>▶ Play</strong> tries any link as a video. HLS plays
+          via hls.js (needs network); playback can fail on hotlink/token-protected hosts.
         </p>
       </form>
 
@@ -961,11 +962,15 @@
     bypassForm.addEventListener("submit", handleSubmit(bypassInput, "bypass"));
     downloadForm.addEventListener("submit", handleSubmit(downloadInput, "download"));
 
-    /* ---- Video tab: pull video links out of pasted HTML ---- */
-    function extractVideoUrls(html, base) {
-      const found = new Map();  // absolute url -> name
+    /* ---- Video tab: pull every URL out of pasted HTML ---- */
+    const VIDEO_EXT = /\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:[?#]|$)/i;
+    const isVideoUrl = (url) => VIDEO_EXT.test(url);
+
+    function extractUrls(html, base) {
+      const found = new Map();  // absolute url -> display name
+      const MAX = 500;
       const add = (raw) => {
-        if (!raw) return;
+        if (!raw || found.size >= MAX) return;
         // Skip unresolved JS template literals (e.g. https://x/${code}.mp4).
         if (raw.includes("${") || raw.includes("{{") || raw.includes("`")) return;
         let u;
@@ -987,52 +992,70 @@
       let doc = null;
       try { doc = new DOMParser().parseFromString(html, "text/html"); } catch (_) {}
       if (doc) {
-        doc.querySelectorAll("video[src]").forEach((v) => add(v.getAttribute("src")));
-        doc.querySelectorAll("source[src]").forEach((s) => add(s.getAttribute("src")));
-        doc.querySelectorAll(
-          'meta[property="og:video"],meta[property="og:video:url"],' +
-          'meta[property="og:video:secure_url"],meta[name="twitter:player:stream"]'
-        ).forEach((m) => add(m.getAttribute("content")));
+        doc.querySelectorAll("[src],[href],[data-src],[data-url],[poster]").forEach((el) => {
+          add(el.getAttribute("src"));
+          add(el.getAttribute("href"));
+          add(el.getAttribute("data-src"));
+          add(el.getAttribute("data-url"));
+          add(el.getAttribute("poster"));
+        });
+        doc.querySelectorAll("meta[content]").forEach((m) => add(m.getAttribute("content")));
       }
-      // Raw scan for media URLs anywhere (scripts, JSON, attributes).
-      const re = /https?:\/\/[^\s"'<>\\)]+?\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:\?[^\s"'<>\\)]*)?/gi;
+      // Raw scan for any http(s) URL anywhere (scripts, JSON, inline styles).
+      const re = /https?:\/\/[^\s"'<>\\)]+/gi;
       let m;
-      while ((m = re.exec(html)) !== null) add(m[0]);
-      return [...found.entries()].map(([url, name]) => ({ url, name, kind: "video" }));
+      while ((m = re.exec(html)) !== null) add(m[0].replace(/[).,;'"]+$/, ""));
+      // Playable (video) links first, then the rest.
+      return [...found.entries()]
+        .map(([url, name]) => ({ url, name, kind: isVideoUrl(url) ? "video" : "link" }))
+        .sort((a, b) => (a.kind === "video" ? 0 : 1) - (b.kind === "video" ? 0 : 1));
+    }
+
+    function playUrl(url, name) {
+      let idx = mediaItems.findIndex((it) => it.url === url);
+      if (idx < 0) { mediaItems.push({ url, name: name || url, kind: "video" }); idx = mediaItems.length - 1; }
+      openViewer(idx, null);
     }
 
     function addFoundLink(item) {
       const li = document.createElement("li");
       const link = document.createElement("a");
       link.href = item.url;
-      link.textContent = item.name;
+      link.textContent = item.url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      li.append(link);
+      const play = document.createElement("button");
+      play.type = "button";
+      play.className = "button secondary";
+      play.textContent = "▶ Play";
+      play.addEventListener("click", () => playUrl(item.url, item.name));
+      li.append(link, play);
       otherFiles.append(li);
     }
 
-    function showFoundVideos(items) {
+    function showFound(items) {
       currentKind = "video";
       clearTimeout(pollTimer);
       clearResult();
       if (!items.length) {
-        setStatus("No video links found in that HTML.", "error");
+        setStatus("No links found in that HTML.", "error");
         return;
       }
-      setStatus(`Found ${items.length} video link${items.length === 1 ? "" : "s"}.`, "success");
-      jobName.textContent = "Videos found";
+      const videos = items.filter((i) => i.kind === "video");
+      setStatus(
+        `Found ${items.length} link${items.length === 1 ? "" : "s"}` +
+        (videos.length ? ` (${videos.length} playable)` : "") + ".",
+        "success"
+      );
+      jobName.textContent = "Links found";
       jobMeta.textContent =
-        `${items.length} link${items.length === 1 ? "" : "s"} · played directly in your browser`;
+        `${items.length} link${items.length === 1 ? "" : "s"} · ${videos.length} playable · ▶ Play tries any as video`;
       clearButton.hidden = true;
       result.hidden = false;
       mediaItems = [];
-      for (const item of items) {
-        addFigure(item, mediaItems.length);
-        mediaItems.push(item);
-        addFoundLink(item);
-      }
-      gallery.hidden = false;
+      for (const v of videos) { addFigure(v, mediaItems.length); mediaItems.push(v); }
+      gallery.hidden = videos.length === 0;
+      for (const it of items) addFoundLink(it);
     }
 
     videoForm.addEventListener("submit", (event) => {
@@ -1046,7 +1069,7 @@
       if (videoBase.value.trim()) {
         try { base = normalizeUrl(videoBase.value); } catch (_) { base = ""; }
       }
-      showFoundVideos(extractVideoUrls(html, base));
+      showFound(extractUrls(html, base));
     });
 
     videoFile.addEventListener("change", () => {
