@@ -993,6 +993,25 @@
     const isImageUrl = (url) => IMAGE_EXT.test(url);
     const mediaKind = (url) => isVideoUrl(url) ? "video" : (isImageUrl(url) ? "image" : "link");
 
+    // Some players are iframes whose real stream is derived from the path.
+    // pornph's player (player2.pornph.com/pornph/<base64 code>) builds
+    //   https://cdn2.pornph.com/<code>/master.m3u8
+    // and that CDN serves CORS-enabled HLS, so hls.js can play it directly.
+    function expandEmbed(u) {
+      if (!/(?:^|\.)pornph\.com$/i.test(u.hostname)) return null;
+      const segs = u.pathname.split("/").filter(Boolean);
+      if (segs.length < 2 || segs[0] !== "pornph") return null;
+      const code = segs[1];
+      if (!/^[A-Za-z0-9+/=_-]+$/.test(code)) return null;
+      let name = code;
+      try {
+        const b64 = code.replace(/-/g, "+").replace(/_/g, "/");
+        const decoded = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+        if (/^[\x20-\x7e]+$/.test(decoded)) name = decoded;
+      } catch (_) { /* keep the code as the name */ }
+      return { url: `https://cdn2.pornph.com/${code}/master.m3u8`, name };
+    }
+
     function extractUrls(html, base) {
       const found = new Map();  // absolute url -> display name
       const MAX = 500;
@@ -1006,6 +1025,11 @@
         if (u.protocol !== "http:" && u.protocol !== "https:") return;
         if (u.href.includes("%7B") || u.href.includes("%24%7B")) return;  // encoded template
         if (found.has(u.href)) return;
+        const embed = expandEmbed(u);
+        if (embed) {
+          if (!found.has(embed.url)) found.set(embed.url, embed.name);
+          return;
+        }
         const segs = u.pathname.split("/").filter(Boolean);
         const last = decodeURIComponent(segs[segs.length - 1] || "");
         let name = last || u.hostname;

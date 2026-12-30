@@ -29,6 +29,9 @@ nothing is downloaded to your own machine.
   server fetch), so it works for pages only your browser can reach; it does
   not run JavaScript, so paste the already-rendered HTML. Playback can still
   fail on hotlink/token-protected hosts.
+  Pornph player iframes (`player2.pornph.com/pornph/<code>`) are expanded to
+  their HLS stream (`https://cdn2.pornph.com/<code>/master.m3u8`) and played
+  with hls.js; the code's base64 label is shown as the item name.
 
 Supported hosts for the Download tab:
 
