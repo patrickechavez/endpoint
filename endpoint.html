@@ -665,6 +665,46 @@
     let hlsLoading = null;
     const isHls = (url) => /\.m3u8(?:[?#]|$)/i.test(url);
 
+    // Hover/focus prefetch: warm the HTTP cache for an HLS item before it is
+    // opened. The manifest is tiny; the first segment is the slow part.
+    // hls.js later requests the same URLs, which the browser serves from cache.
+    let prefetchAbort = null;
+    let prefetching = "";
+    const prefetched = new Set();
+
+    function firstHlsSegment(playlistUrl, text) {
+      for (const line of text.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        try { return new URL(trimmed, playlistUrl).href; } catch (_) {}
+      }
+      return null;
+    }
+
+    function prefetchHls(url) {
+      if (!isHls(url) || prefetched.has(url) || prefetching === url) return;
+      if (prefetchAbort) prefetchAbort.abort();
+      const controller = new AbortController();
+      prefetchAbort = controller;
+      prefetching = url;
+      (async () => {
+        try {
+          const response = await fetch(url, { signal: controller.signal });
+          const text = await response.text();
+          const seg = firstHlsSegment(url, text);
+          if (!seg || controller.signal.aborted) return;
+          const segResponse = await fetch(seg, { signal: controller.signal });
+          if (!segResponse.ok) return;
+          await segResponse.arrayBuffer();  // read it so the HTTP cache keeps it
+          prefetched.add(url);
+        } catch (_) {
+          /* prefetch is best-effort; playback still works without it */
+        } finally {
+          if (prefetching === url) prefetching = "";
+        }
+      })();
+    }
+
     function loadHlsLib() {
       if (window.Hls) return Promise.resolve(window.Hls);
       if (hlsLoading) return hlsLoading;
@@ -827,6 +867,8 @@
       const caption = document.createElement("figcaption");
       caption.textContent = item.name;
       figure.append(node, caption);
+      figure.addEventListener("pointerenter", () => prefetchHls(item.url));
+      figure.addEventListener("focus", () => prefetchHls(item.url));
       const open = () => openViewer(mediaIndex, figure);
       figure.addEventListener("click", open);
       figure.addEventListener("keydown", (event) => {
@@ -1173,6 +1215,9 @@
       updateFoundMeta(
         `Found ${items.length} link${items.length === 1 ? "" : "s"} (${media.length} image/video).`
       );
+      // Start warming the first playable item immediately.
+      const firstVideo = media.find((m) => m.kind === "video");
+      if (firstVideo) prefetchHls(firstVideo.url);
       // Auto-detect media among the extensionless / unknown links.
       probeAndPromote(items.filter((i) => i.kind === "link" && !NON_MEDIA_EXT.test(i.url)));
     }

@@ -32,6 +32,9 @@ nothing is downloaded to your own machine.
   Pornph player iframes (`player2.pornph.com/pornph/<code>`) are expanded to
   their HLS stream (`https://cdn2.pornph.com/<code>/master.m3u8`) and played
   with hls.js; the code's base64 label is shown as the item name.
+  Hovering/focusing an HLS item (and the first result automatically) prefetches
+  its manifest + first segment into the browser cache, so clicking starts
+  playback from cache; only one prefetch runs at a time.
 
 Supported hosts for the Download tab:
 
