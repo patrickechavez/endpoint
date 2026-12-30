@@ -52,6 +52,14 @@ plain redirect shorteners and `<meta refresh>` / JS redirects via
 CAPTCHA / Cloudflare / ad-gate pages are **reported, not bypassed** — set
 `ENDPOINT_BYPASS_API` to hand those to an external service instead.
 
+`vplink.in` has its own dedicated module (`vplink_resolver.py`). It follows
+the first hops (vplink → `pipefitter.in`/`jobskiki.in` study page → farm
+article) and then stops with an explanation: the farm page unlocks only after
+a real ad-iframe click sets its engagement cookie, a 15-second timer, and a
+Cloudflare Turnstile check back on vplink.in. The resolver does not fake the
+ad click or solve the Turnstile — use a browser, or configure
+`ENDPOINT_BYPASS_API`.
+
 ## Run locally
 
 ```bash
@@ -162,7 +170,7 @@ in the provider's dashboard.
 - `mediafire.py`, `pixeldrain.py` — turn a host link into a download URL
 - `resolve.py` — Bypass-tab resolver registry (host → resolver, fallback)
 - `generic_resolver.py`, `shortest_resolver.py`, `shortxlinks_resolver.py`,
-  `resolver_common.py` — the bypass resolvers + shared HTTP/SSRF plumbing
+  `vplink_resolver.py`, `resolver_common.py` — bypass resolvers + plumbing
 - `bypass_external.py` — optional external bypass fallback
 - `archive_safe.py` — safe listing/extraction with bsdtar
 - `endpoint_jobs.py` — job state, download, bypass, proxy, SSRF guard,

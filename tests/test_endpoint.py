@@ -24,6 +24,7 @@ import endpoint_jobs  # noqa: E402
 import generic_resolver  # noqa: E402
 import resolve as resolve_registry  # noqa: E402
 import shortxlinks_resolver  # noqa: E402
+import vplink_resolver  # noqa: E402
 import mediafire  # noqa: E402
 import pixeldrain  # noqa: E402
 
@@ -399,6 +400,26 @@ class BypassTests(unittest.TestCase):
                       shortxlinks_resolver.resolve)
         self.assertIs(resolve_registry.pick_resolver("unknown.example"),
                       generic_resolver.resolve)
+        self.assertIs(resolve_registry.pick_resolver("vplink.in"),
+                      vplink_resolver.resolve)
+        self.assertIs(resolve_registry.pick_resolver("pipefitter.in"),
+                      vplink_resolver.resolve)
+
+    def test_generic_js_redirect_unescapes_json_slashes(self):
+        body = b'<script>window.location.href = "https:\\/\\/pipefitter.in\\/x";</script>'
+        self.assertEqual(
+            generic_resolver._find_client_redirect(body, "https://vplink.in/abc"),
+            "https://pipefitter.in/x",
+        )
+
+    def test_vplink_challenge_detector(self):
+        self.assertTrue(vplink_resolver._is_challenge(
+            403, {"cf-mitigated": "challenge"}, b"blocked"))
+        self.assertTrue(vplink_resolver._is_challenge(
+            403, {}, b"<html><title>Just a moment...</title></html>"))
+        # A normal Cloudflare page also loads challenge-platform scripts.
+        self.assertFalse(vplink_resolver._is_challenge(
+            200, {}, b'<html><script src="/cdn-cgi/challenge-platform/x.js"></script></html>'))
 
     def test_external_unconfigured_returns_none(self):
         os.environ.pop("ENDPOINT_BYPASS_API", None)

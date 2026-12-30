@@ -33,6 +33,7 @@ _KNOWN_GATES = (
     "shorte.st", "adfoc.us", "boost.ink", "mboost.me", "ouo.io", "exe.io",
     "lootlink", "lootlabs", "shrinkme", "lockr.to", "quickgate", "linkgec",
     "bstlar", "mavenlink", "razlink", "boostylink", "bstshrt", "cutty",
+    "vplink", "pipefitter", "jobskiki",
 )
 
 
@@ -40,12 +41,14 @@ def _find_client_redirect(body, base_url):
     match = _META_REFRESH.search(body)
     if match:
         target = match.group(1).decode("utf-8", "replace").strip().strip('"\'')
+        target = target.replace("\\/", "/")
         if target:
             return urljoin(base_url, target)
     for pattern in _JS_REDIRECTS:
         match = pattern.search(body)
         if match:
             target = match.group(1).decode("utf-8", "replace").strip()
+            target = target.replace("\\/", "/")  # JSON-escaped slashes
             if target and not target.startswith(("#", "javascript:", "mailto:")):
                 return urljoin(base_url, target)
     return None

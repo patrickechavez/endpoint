@@ -19,6 +19,7 @@ from resolver_common import log
 import generic_resolver
 import shortest_resolver
 import shortxlinks_resolver
+import vplink_resolver
 
 
 # host (registrable domain) -> resolve(url, log=...) -> (destination, message)
@@ -33,6 +34,7 @@ def register(resolver, *hosts):
 # Dedicated resolvers. Everything else falls back to the generic follower.
 register(shortxlinks_resolver.resolve, "shortxlinks.in", "shortxlinks.com")
 register(shortest_resolver.resolve, *shortest_resolver.DOMAINS)
+register(vplink_resolver.resolve, *vplink_resolver.DOMAINS)
 
 
 def pick_resolver(host):
