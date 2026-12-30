@@ -315,6 +315,8 @@
     .bypass-result .actions { display: flex; flex-wrap: wrap; gap: 9px; }
 
     .note { margin-top: 22px; color: #8f87a0; font-size: 0.8rem; }
+    .note.links { margin-top: 10px; }
+    .note a { color: var(--accent-soft); }
     code { font-size: 0.9em; color: var(--accent-soft); }
 
     /* Lightbox / carousel */
@@ -510,6 +512,13 @@
       Files live only on the temporary server and are removed automatically.
       The server unpacks archives with <code>bsdtar</code>; links and path-escaping
       entries are refused.
+    </p>
+
+    <p class="note links">
+      Handy:
+      <a href="https://bypass.city/" target="_blank" rel="noopener noreferrer">bypass.city</a>
+      ·
+      <a href="https://1024teradl.com/" target="_blank" rel="noopener noreferrer">1024teradl.com</a>
     </p>
   </main>
 
@@ -718,25 +727,40 @@
       destroyHls();
     }
 
+    function mountMedia(item, kind, allowSwap) {
+      destroyHls();
+      lightboxStage.replaceChildren();
+      if (kind === "image") {
+        const img = document.createElement("img");
+        img.alt = item.name;
+        img.addEventListener("error", () => {
+          if (allowSwap) mountMedia(item, "video", false);  // maybe it's a video
+          else setCaption(" — couldn't display this link");
+        }, { once: true });
+        img.src = item.url;
+        lightboxStage.append(img);
+      } else {
+        const v = document.createElement("video");
+        v.controls = true;
+        v.preload = "metadata";
+        v.playsInline = true;
+        v.addEventListener("error", () => {
+          if (allowSwap) mountMedia(item, "image", false);  // maybe it's an image
+          else setCaption(" — couldn't play this link (format/MIME unsupported)");
+        }, { once: true });
+        attachVideoSource(v, item.url);
+        lightboxStage.append(v);
+      }
+    }
+
     function renderStage() {
       pauseStageVideo();
-      lightboxStage.replaceChildren();
       const item = mediaItems[viewerIndex];
-      if (!item) return;
-      let node;
-      if (item.kind === "video") {
-        node = document.createElement("video");
-        node.controls = true;
-        node.preload = "metadata";
-        node.playsInline = true;
-        attachVideoSource(node, item.url);
-      } else {
-        node = document.createElement("img");
-        node.src = item.url;
-        node.alt = item.name;
-      }
-      lightboxStage.append(node);
-      lightboxCaption.textContent = `${item.name} · ${viewerIndex + 1} / ${mediaItems.length}`;
+      if (!item) { lightboxStage.replaceChildren(); return; }
+      // When the type was only guessed (no known extension), let the player
+      // swap img<->video if the first choice fails to load.
+      mountMedia(item, item.kind, !!item.guess);
+      setCaption();
       const single = mediaItems.length <= 1;
       lightboxPrev.hidden = single;
       lightboxNext.hidden = single;
@@ -964,7 +988,10 @@
 
     /* ---- Video tab: pull every URL out of pasted HTML ---- */
     const VIDEO_EXT = /\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:[?#]|$)/i;
+    const IMAGE_EXT = /\.(?:jpe?g|png|gif|webp|bmp|avif|svg)(?:[?#]|$)/i;
     const isVideoUrl = (url) => VIDEO_EXT.test(url);
+    const isImageUrl = (url) => IMAGE_EXT.test(url);
+    const mediaKind = (url) => isVideoUrl(url) ? "video" : (isImageUrl(url) ? "image" : "link");
 
     function extractUrls(html, base) {
       const found = new Map();  // absolute url -> display name
@@ -1006,14 +1033,20 @@
       let m;
       while ((m = re.exec(html)) !== null) add(m[0].replace(/[).,;'"]+$/, ""));
       // Playable (video) links first, then the rest.
+      const rank = (k) => (k === "link" ? 1 : 0);  // media first, then plain links
       return [...found.entries()]
-        .map(([url, name]) => ({ url, name, kind: isVideoUrl(url) ? "video" : "link" }))
-        .sort((a, b) => (a.kind === "video" ? 0 : 1) - (b.kind === "video" ? 0 : 1));
+        .map(([url, name]) => ({ url, name, kind: mediaKind(url) }))
+        .sort((a, b) => rank(a.kind) - rank(b.kind));
     }
 
     function playUrl(url, name) {
+      const known = isImageUrl(url) || isVideoUrl(url);
+      const kind = isImageUrl(url) ? "image" : "video";  // unknowns are tried as video first
       let idx = mediaItems.findIndex((it) => it.url === url);
-      if (idx < 0) { mediaItems.push({ url, name: name || url, kind: "video" }); idx = mediaItems.length - 1; }
+      if (idx < 0) {
+        mediaItems.push({ url, name: name || url, kind, guess: !known });
+        idx = mediaItems.length - 1;
+      }
       openViewer(idx, null);
     }
 
@@ -1033,6 +1066,69 @@
       otherFiles.append(li);
     }
 
+    // Extensions that are definitely not media, so we never bother probing them.
+    const NON_MEDIA_EXT = /\.(?:css|m?js|json|xml|html?|php|aspx?|jsp|woff2?|ttf|otf|eot|ico|map|txt|csv|rss|atom|pdf|zip|rar|7z|gz)(?:[?#]|$)/i;
+    let foundTotal = 0;
+
+    function updateFoundMeta(statusMsg) {
+      jobMeta.textContent =
+        `${foundTotal} link${foundTotal === 1 ? "" : "s"} · ${mediaItems.length} image/video · ▶ Play tries any`;
+      if (statusMsg) setStatus(statusMsg, "success");
+    }
+
+    function promoteToMedia(item, kind) {
+      if (mediaItems.some((m) => m.url === item.url)) return;
+      const media = { url: item.url, name: item.name, kind };
+      addFigure(media, mediaItems.length);
+      mediaItems.push(media);
+      gallery.hidden = false;
+      updateFoundMeta();
+    }
+
+    // Load-test a URL to see what it really is: try <img>, then <video>.
+    // Uses load events (not fetch), so it works cross-origin without CORS.
+    function probeMedia(url, timeoutMs) {
+      timeoutMs = timeoutMs || 8000;
+      return new Promise((resolve) => {
+        let settled = false, advanced = false;
+        const done = (r) => { if (!settled) { settled = true; resolve(r); } };
+        const tryVideo = () => {
+          if (advanced) return;
+          advanced = true;
+          const v = document.createElement("video");
+          v.muted = true;
+          v.preload = "metadata";
+          const t = setTimeout(() => done("other"), timeoutMs);
+          v.onloadedmetadata = () => { clearTimeout(t); done("video"); };
+          v.onerror = () => { clearTimeout(t); done("other"); };
+          v.src = url;
+        };
+        const img = new Image();
+        const it = setTimeout(tryVideo, timeoutMs);
+        img.onload = () => { clearTimeout(it); done("image"); };
+        img.onerror = () => { clearTimeout(it); tryVideo(); };
+        img.src = url;
+      });
+    }
+
+    async function probeAndPromote(candidates) {
+      if (!candidates.length) return;
+      const queue = candidates.slice(0, 60);  // cap the probing work
+      setStatus(`Checking ${queue.length} more link${queue.length === 1 ? "" : "s"} for media…`);
+      const worker = async () => {
+        while (queue.length) {
+          const item = queue.shift();
+          let kind = "other";
+          try { kind = await probeMedia(item.url); } catch (_) {}
+          if (kind === "image" || kind === "video") promoteToMedia(item, kind);
+        }
+      };
+      await Promise.all(Array.from({ length: 6 }, worker));
+      updateFoundMeta(
+        `Found ${foundTotal} link${foundTotal === 1 ? "" : "s"} (${mediaItems.length} image/video).`
+      );
+    }
+
     function showFound(items) {
       currentKind = "video";
       clearTimeout(pollTimer);
@@ -1041,21 +1137,20 @@
         setStatus("No links found in that HTML.", "error");
         return;
       }
-      const videos = items.filter((i) => i.kind === "video");
-      setStatus(
-        `Found ${items.length} link${items.length === 1 ? "" : "s"}` +
-        (videos.length ? ` (${videos.length} playable)` : "") + ".",
-        "success"
-      );
+      foundTotal = items.length;
+      const media = items.filter((i) => i.kind === "video" || i.kind === "image");
       jobName.textContent = "Links found";
-      jobMeta.textContent =
-        `${items.length} link${items.length === 1 ? "" : "s"} · ${videos.length} playable · ▶ Play tries any as video`;
       clearButton.hidden = true;
       result.hidden = false;
       mediaItems = [];
-      for (const v of videos) { addFigure(v, mediaItems.length); mediaItems.push(v); }
-      gallery.hidden = videos.length === 0;
+      for (const v of media) { addFigure(v, mediaItems.length); mediaItems.push(v); }
+      gallery.hidden = media.length === 0;
       for (const it of items) addFoundLink(it);
+      updateFoundMeta(
+        `Found ${items.length} link${items.length === 1 ? "" : "s"} (${media.length} image/video).`
+      );
+      // Auto-detect media among the extensionless / unknown links.
+      probeAndPromote(items.filter((i) => i.kind === "link" && !NON_MEDIA_EXT.test(i.url)));
     }
 
     videoForm.addEventListener("submit", (event) => {
