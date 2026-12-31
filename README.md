@@ -94,6 +94,12 @@ Opens `http://127.0.0.1:8765/` in your browser. Python 3.10+; archives need
 - `ENDPOINT_WORK_DIR` — temp root (default: system temp `/endpoint-jobs`)
 - `ENDPOINT_TTL_SECONDS` — job lifetime (default: 21600 = 6 hours)
 - `ENDPOINT_MAX_DOWNLOAD_BYTES` — download cap (default: 5 GiB)
+- `ENDPOINT_DISK_MARGIN_BYTES` — free space always kept on the staging volume; a
+  download is refused up front, or aborted mid-stream, before eating into it
+  (default: 512 MiB)
+- `ENDPOINT_MAX_TOTAL_BYTES` — cap on total bytes staged across all jobs; when
+  exceeded, the oldest finished jobs are evicted first instead of waiting out the
+  TTL (default: 0 = no cap)
 - `ENDPOINT_MAX_EXTRACTED_BYTES`, `ENDPOINT_MAX_ENTRIES` (in `archive_safe.py`)
 - `HOST`, `PORT` — bind address; `PORT` wins over the default 8765
 - `ENDPOINT_PROXY` — route all outbound fetches through an `http://host:port`
