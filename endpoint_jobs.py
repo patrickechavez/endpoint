@@ -49,17 +49,6 @@ TTL_SECONDS = int(os.environ.get("ENDPOINT_TTL_SECONDS", "21600"))
 MAX_DOWNLOAD_BYTES = int(
     os.environ.get("ENDPOINT_MAX_DOWNLOAD_BYTES", str(5 * 1024 ** 3))
 )
-# Always keep at least this much free on the staging volume; a download is
-# refused up front, or aborted mid-stream, before it would eat into this margin.
-# Default 512 MiB.
-DISK_MARGIN_BYTES = int(
-    os.environ.get("ENDPOINT_DISK_MARGIN_BYTES", str(512 * 1024 ** 2))
-)
-# Cap total bytes staged across all jobs (0 = no cap). When exceeded, the oldest
-# finished jobs are evicted first, rather than waiting out the TTL.
-MAX_TOTAL_BYTES = int(os.environ.get("ENDPOINT_MAX_TOTAL_BYTES", "0"))
-# Re-check free space roughly every this many bytes written during a download.
-SPACE_CHECK_EVERY = 64 * 1024 ** 2
 CHUNK = 256 * 1024
 PASSWORD_WAIT_SECONDS = 900
 MAX_PASSWORD_ATTEMPTS = 10
@@ -195,37 +184,6 @@ def _kind_for(name):
     return "other"
 
 
-def _free_bytes():
-    """Free bytes on the staging volume, or None if it can't be determined."""
-    try:
-        return shutil.disk_usage(WORK_ROOT).free
-    except OSError:
-        return None
-
-
-def _fmt_size(num):
-    num = float(num)
-    for unit in ("B", "KB", "MB", "GB"):
-        if num < 1024 or unit == "GB":
-            return f"{num:.0f} {unit}" if unit == "B" else f"{num:.1f} {unit}"
-        num /= 1024
-
-
-def _assert_space_for(expected):
-    """Refuse up front when the staging volume can't hold ``expected`` bytes plus
-    the safety margin. A no-op when the size is unknown (<= 0) or free space can't
-    be read."""
-    if expected <= 0:
-        return
-    free = _free_bytes()
-    if free is not None and free < expected + DISK_MARGIN_BYTES:
-        raise mediafire.ResolveError(
-            f"Not enough free space on the server: this needs about "
-            f"{_fmt_size(expected + DISK_MARGIN_BYTES)}, but only "
-            f"{_fmt_size(free)} is free."
-        )
-
-
 def _download(url, dest, job, headers=None, progress_base=0, set_total=True, set_name=True):
     assert_public_host((urlsplit(url).hostname or "").lower())
     opener = _opener(_RedirectGuard())
@@ -237,22 +195,17 @@ def _download(url, dest, job, headers=None, progress_base=0, set_total=True, set
     try:
         with opener.open(req, timeout=60) as response:
             header_length = response.headers.get("Content-Length")
-            if header_length:
+            if set_total and header_length:
                 try:
-                    expected = int(header_length)
+                    job.set(total=int(header_length))
                 except ValueError:
-                    expected = 0
-                if set_total and expected:
-                    job.set(total=expected)
-                # Refuse before writing a byte if the volume can't hold it.
-                _assert_space_for(expected)
+                    pass
 
             if set_name:
                 name = _disposition_name(response.headers.get("Content-Disposition"))
                 if name:
                     job.set(name=name)
 
-            next_space_check = SPACE_CHECK_EVERY
             with open(dest, "wb") as out:
                 while True:
                     chunk = response.read(CHUNK)
@@ -263,13 +216,6 @@ def _download(url, dest, job, headers=None, progress_base=0, set_total=True, set
                         raise mediafire.ResolveError(
                             "The download is larger than this server's limit."
                         )
-                    if written >= next_space_check:
-                        next_space_check += SPACE_CHECK_EVERY
-                        free = _free_bytes()
-                        if free is not None and free < DISK_MARGIN_BYTES:
-                            raise mediafire.ResolveError(
-                                "The server ran out of disk space while downloading."
-                            )
                     out.write(chunk)
                     job.update_progress(progress_base + written)
     except HTTPError as exc:
@@ -336,16 +282,10 @@ def _run_single(job, info):
         job.set(total=info["size"])
 
     download_path = job.dir / "download.bin"
-    # Refuse early when the resolver already told us the size (MediaFire /
-    # Pixeldrain). Direct links are checked from Content-Length inside _download.
-    _assert_space_for(info.get("size") or 0)
     job.set(phase="downloading", message="Downloading to the temporary server…")
     _download(info["download_url"], download_path, job)
 
     if is_archive(download_path):
-        # The archive and its unpacked copy coexist until extraction finishes, so
-        # make sure there is room for roughly the archive's size again.
-        _assert_space_for(download_path.stat().st_size)
         job.set(phase="extracting", message="Reading the archive…")
         files_dir = job.dir / "files"
         password = None
@@ -397,9 +337,6 @@ def _run_job(job):
         files = _run_single(job, info)
 
         job.set(files=files, phase="ready", message=f"{len(files)} file(s) ready.")
-        # A large finished job may push total staging over the cap; reclaim now
-        # rather than waiting for the periodic cleaner.
-        _enforce_total_cap()
     except (mediafire.ResolveError, pixeldrain.ResolveError, ArchiveError) as exc:
         job.set(phase="error", error=str(exc), message=str(exc))
     except Exception as exc:  # noqa: BLE001 - surface any failure to the page
@@ -519,36 +456,6 @@ def delete_job(job_id):
     return True
 
 
-def _dir_size(path):
-    total = 0
-    for dirpath, _dirs, filenames in os.walk(path):
-        for name in filenames:
-            try:
-                total += (Path(dirpath) / name).lstat().st_size
-            except OSError:
-                pass
-    return total
-
-
-def _enforce_total_cap():
-    """Evict the oldest finished jobs until staged bytes are under
-    MAX_TOTAL_BYTES. A no-op when the cap is unset (<= 0). A job that is still
-    downloading or extracting is never evicted."""
-    if MAX_TOTAL_BYTES <= 0:
-        return
-    with _jobs_lock:
-        jobs = sorted(_jobs.values(), key=lambda job: job.created)
-    sizes = {job.id: _dir_size(job.dir) for job in jobs}
-    total = sum(sizes.values())
-    for job in jobs:
-        if total <= MAX_TOTAL_BYTES:
-            break
-        with job.lock:
-            finished = job.phase in ("ready", "error")
-        if finished and delete_job(job.id):
-            total -= sizes.get(job.id, 0)
-
-
 def _cleaner():
     while True:
         time.sleep(300)
@@ -558,7 +465,6 @@ def _cleaner():
                        if now - job.created > TTL_SECONDS]
         for jid in expired:
             delete_job(jid)
-        _enforce_total_cap()
 
 
 def start_cleaner():
