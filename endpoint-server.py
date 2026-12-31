@@ -52,13 +52,25 @@ def content_disposition(name, inline):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "Endpoint/2.0"
+    # HTTP/1.1 keeps the TCP connection alive between requests, so a gallery of
+    # dozens of previews reuses a handful of connections instead of opening (and
+    # tearing down) one per file. Every response below sends a Content-Length
+    # (or is a 204), so connection framing stays correct. The idle timeout lets
+    # a kept-alive connection's thread be reclaimed once the browser goes quiet.
+    protocol_version = "HTTP/1.1"
+    timeout = 60
 
-    def send_json(self, status_code, payload):
+    def send_json(self, status_code, payload, close=False):
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        if close:
+            # The request body was not fully read; the connection can't be
+            # safely reused, so tell the client and close it after this reply.
+            self.close_connection = True
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(data)
 
@@ -110,7 +122,10 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             length = 0
         if length <= 0 or length > 100_000:
-            self.send_json(400, {"ok": False, "error": "Invalid request body."})
+            # Don't drain a (possibly huge) oversized body; close instead so the
+            # unread bytes can't desync the next request on a kept-alive socket.
+            self.send_json(400, {"ok": False, "error": "Invalid request body."},
+                           close=True)
             return
         try:
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -224,7 +239,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(chunk)
                     remaining -= len(chunk)
         except (BrokenPipeError, ConnectionResetError):
-            pass
+            # The client went away mid-stream; the socket is unusable, so don't
+            # try to reuse it for another request.
+            self.close_connection = True
 
     def do_HEAD(self):
         match = FILE_PATH.match(urlparse(self.path).path)

@@ -630,7 +630,36 @@
       return parsed.href;
     }
 
+    // Load image/video thumbnails only as they approach the viewport, so a big
+    // gallery doesn't fire dozens of requests (and video metadata fetches) at
+    // once and saturate the browser's ~6-connections-per-origin limit.
+    const lazyObserver = ("IntersectionObserver" in window)
+      ? new IntersectionObserver((entries, obs) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const node = entry.target;
+            obs.unobserve(node);
+            if (node.dataset.src) {
+              node.src = node.dataset.src;
+              delete node.dataset.src;
+            }
+          }
+        }, { rootMargin: "500px 0px" })
+      : null;
+
+    // Defer a node's real src until it nears the viewport (or load it now if the
+    // browser has no IntersectionObserver).
+    function lazyLoad(node, url) {
+      if (lazyObserver) {
+        node.dataset.src = url;
+        lazyObserver.observe(node);
+      } else {
+        node.src = url;
+      }
+    }
+
     function clearResult() {
+      if (lazyObserver) lazyObserver.disconnect();
       gallery.replaceChildren();
       otherFiles.replaceChildren();
       result.hidden = true;
@@ -859,10 +888,11 @@
         node.playsInline = true;
         // An HLS thumbnail can't render without hls.js; leave it blank (the
         // play badge still marks it) and only load it in the full player.
-        if (!isHls(item.url)) node.src = item.url;
+        if (!isHls(item.url)) lazyLoad(node, item.url);
       } else {
-        node.src = item.url;
         node.alt = item.name;
+        node.decoding = "async";
+        lazyLoad(node, item.url);
       }
       const caption = document.createElement("figcaption");
       caption.textContent = item.name;
